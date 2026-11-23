@@ -1,13 +1,13 @@
 /**
-  *FileName:    Bsp_Flash.h
+  *FileName:    Bsp_Relay.h
   *Date:        2026-07-15
   *Author:      Author
   *Version:     1.0
-  *Description: Flash驱动
+  *Description: 继电器驱动文件
  */
 
-#ifndef __BSP_FLASH_H__
-#define __BSP_FLASH_H__
+#ifndef __BSP_RELAY_H__
+#define __BSP_RELAY_H__
 
 /****************************************************
                         头文件
@@ -17,12 +17,27 @@
 /****************************************************
                         宏定义
 *****************************************************/
-#define     BSP_FLASH_SECTOR_SIZE           (4096U)         /* 0x1000 = 4096-Byte */
-#define     BSP_FLASH_PAGE_SIZE             ( 256U)         /* 0x0100 =  256-Byte */
 
 /****************************************************
                       结构体定义
 *****************************************************/
+/* 继电器单位 */
+typedef enum _RELAY_UNIT_
+{
+    RELAY_UNIT_MS = 0,                  /* 毫秒 */
+    RELAY_UNIT_S  = 1,                  /*   秒 */
+    RELAY_UNIT_M  = 2,                  /*   分 */
+    RELAY_UNIT_H  = 3,                  /*   时 */
+
+    RELAY_UNIT_MAX_ = 0xFFFF
+} RELAY_UNIT;
+
+/* 继电器参数结构体 */
+typedef struct _RELAY_PARAM_
+{
+    UINT16     time;                    /* 时间 */
+    RELAY_UNIT unit;                    /* 单位 */
+} RELAY_PARAM;
 
 /****************************************************
                        全局变量
@@ -31,38 +46,10 @@
 /****************************************************
                        函数声明
 *****************************************************/
-/**
-  * @brief Flash擦
-  * @param[in]   addr   地址
-  * @param[in]   len    长度
-  * @param[out]  void
-  * @attention   addr必须4096-Byte对齐，len必须是4096的倍数
-  * @return 执行结果
-*/
-INT32 Flash_Erase(UINT32 addr, UINT32 len);
-
-/**
-  * @brief Flash写
-  * @param[in]   addr   地址
-  * @param[in]   pData  数据
-  * @param[in]   len    长度
-  * @param[out]  void
-  * @attention   addr必须256-Byte对齐
-  * @return 执行结果
-*/
-INT32 Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len);
-
-/**
-  * @brief Flash读
-  * @param[in]   addr   地址
-  * @param[in]   len    长度
-  * @param[out]  pData  指针
-  * @return 执行结果
-*/
-INT32 Flash_Read(UINT32 addr, UINT8 *pData, UINT32 len);
 
 /****************************************************
                        函数定义
 *****************************************************/
+
 
 #endif

@@ -36,12 +36,12 @@ pico_sdk_init()
 
 # 头文件路径
 include_directories(./code/user)
-include_directories(./code/hardware)
+include_directories(./code/bsp)
 include_directories(./code/lib/lvgl-9.4.0/examples/porting)
 
 # 源文件路径
 aux_source_directory(./code/user                                SRC_DIR)
-aux_source_directory(./code/hardware                            SRC_DIR)
+aux_source_directory(./code/bsp                                 SRC_DIR)
 aux_source_directory(./code/lib/lvgl-9.4.0/examples/porting     SRC_DIR)
 
 # 添加子目录

@@ -86,10 +86,13 @@ void State_Loop(void)
 {
     if (KEY_TYPE_RUN == Key_GetType())
     {
+        /* 清空按键，防止一直按住 */
+        Key_ClearType();
+
         /* 运行状态切换 */
         State_SetRun(!State_GetRun());
 
-        /* 清空按键，防止一直按住 */
-        Key_ClearType();
+        // /* 运行状态UI更新 */
+        // run_state_ui_update();
     }
 }

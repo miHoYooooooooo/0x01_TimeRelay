@@ -25,6 +25,8 @@ typedef struct _STATE_OBJECT_
 {
     BOOL bEdit;             /* 编辑模式 */
     BOOL bRun;              /* 运行状态 */
+
+    BOOL bNeedUiUpdate;     /* 需要更新UI */
 } STATE_OBJECT;
 
 /****************************************************

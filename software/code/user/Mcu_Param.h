@@ -42,10 +42,10 @@
 /* 参数结构体 */
 typedef struct _PARAM_OBJECT_
 {
-    RELAY_OBJECT relayOnObj;            /* 合闸参数 */
-    RELAY_OBJECT relayOffObj;           /* 分闸参数 */
+    RELAY_PARAM relayOnObj;             /* 合闸参数 */
+    RELAY_PARAM relayOffObj;            /* 分闸参数 */
 
-    UINT32       checkSum;              /* 校验和 */
+    UINT32      checkSum;               /* 校验和 */
 } PARAM_OBJECT;
 
 /****************************************************

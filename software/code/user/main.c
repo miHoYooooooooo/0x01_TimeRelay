@@ -20,8 +20,9 @@
 #include "Bsp_Clock.h"
 #include "Bsp_Led.h"
 #include "Bsp_SysTick.h"
-#include "Mcu_State.h"
+#include "Mcu_App.h"
 #include "Mcu_Param.h"
+#include "Mcu_Queue.h"
 
 /****************************************************
                         宏定义
@@ -84,6 +85,9 @@ int main(void)
     /* 参数初始化 */
     Param_Init();
 
+    /* 队列初始化 */
+    Queue_Init(sizeof(UINT32), 8);      /* LVGL需要多核线程安全 */
+
     /* 打印时钟信息 */
     Clock_PrintFreq();
 
@@ -109,7 +113,7 @@ int main(void)
         lv_timer_handler();
     #endif
 
-        /* 状态轮询函数 */
-        State_Loop();
+        /* App轮询函数 */
+        App_Loop();
     }
 }

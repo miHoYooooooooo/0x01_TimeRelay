@@ -15,6 +15,23 @@ extern "C" {
 
 #include "../generated/gui_guider.h"
 
+/**
+  * @brief 运行状态UI更新
+  * @param[in]   void
+  * @param[out]  void
+  * @return void
+*/
+void run_state_ui_update(void);
+
+/**
+  * @brief 剩余时间UI更新
+  * @param[in]   time_on_left       ON数值
+  * @param[in]   time_off_left      OFF数值
+  * @param[out]  void
+  * @return void
+*/
+void time_left_ui_update(uint32_t time_on_left, uint32_t time_off_left);
+
 void custom_init(gg_ui_t *ui);
 
 #ifdef __cplusplus

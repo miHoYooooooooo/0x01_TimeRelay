@@ -1,13 +1,13 @@
 /**
-  *FileName:    Bsp_Relay.h
-  *Date:        2026-07-15
+  *FileName:    Mcu_Queue.h
+  *Date:        2026-11-20
   *Author:      Author
   *Version:     1.0
-  *Description: 继电器驱动文件
+  *Description: 队列文件
  */
 
-#ifndef __BSP_RELAY_H__
-#define __BSP_RELAY_H__
+#ifndef __MCU_QUEUE_H__
+#define __MCU_QUEUE_H__
 
 /****************************************************
                         头文件
@@ -21,23 +21,6 @@
 /****************************************************
                       结构体定义
 *****************************************************/
-/* 继电器单位 */
-typedef enum _RELAY_UNIT_
-{
-    RELAY_UNIT_MS = 0,                  /* 毫秒 */
-    RELAY_UNIT_S  = 1,                  /*   秒 */
-    RELAY_UNIT_M  = 2,                  /*   分 */
-    RELAY_UNIT_H  = 3,                  /*   时 */
-
-    RELAY_UNIT_MAX_ = 0xFFFF
-} RELAY_UNIT;
-
-/* 继电器结构体 */
-typedef struct _RELAY_OBJECT_
-{
-    UINT16     time;                    /* 时间 */
-    RELAY_UNIT unit;                    /* 单位 */
-} RELAY_OBJECT;
 
 /****************************************************
                        全局变量
@@ -50,6 +33,29 @@ typedef struct _RELAY_OBJECT_
 /****************************************************
                        函数定义
 *****************************************************/
+/**
+  * @brief 队列发送信息
+  * @param[in]   pMsg   消息指针
+  * @param[out]  void
+  * @return 执行结果
+*/
+BOOL Queue_SendMsg(void *pMsg);
 
+/**
+  * @brief 队列接收信息
+  * @param[in]   pMsg   消息指针
+  * @param[out]  void
+  * @return 执行结果
+*/
+BOOL Queue_RecvMsg(void *pMsg);
+
+/**
+  * @brief 队列初始化
+  * @param[in]   msgLen    单条消息长度
+  * @param[in]   msgCnt    消息数量
+  * @param[out]  void
+  * @return 执行结果
+*/
+BOOL Queue_Init(UINT16 msgLen, UINT8 msgCnt);
 
 #endif

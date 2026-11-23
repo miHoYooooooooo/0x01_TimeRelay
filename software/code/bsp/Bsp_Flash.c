@@ -3,7 +3,7 @@
  *Date:        2026-07-15
  *Author:      Author
  *Version:     1.0
- *Description: Flash驱动
+ *Description: Flash驱动文件
  */
 
 /****************************************************

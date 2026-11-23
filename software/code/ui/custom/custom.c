@@ -255,6 +255,41 @@ static void edit_auto_exit_timer_cb(lv_timer_t * t)
 }
 
 /**
+  * @brief 运行状态UI更新
+  * @param[in]   void
+  * @param[out]  void
+  * @return void
+*/
+void run_state_ui_update(void)
+{
+    /* 设置文本 */
+    lv_label_set_text(guider_ui.screen_main.label_state, (State_GetRun() ? "RUN" : "STOP"));
+    /* 设置背景颜色 */
+    lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, (State_GetRun() ? lv_color_hex(0x00FF00) : lv_color_hex(0xFF0000)), LV_PART_MAIN);
+}
+
+/**
+  * @brief 剩余时间UI更新
+  * @param[in]   time_on_left       ON数值
+  * @param[in]   time_off_left      OFF数值
+  * @param[out]  void
+  * @return void
+*/
+void time_left_ui_update(uint32_t time_on_left, uint32_t time_off_left)
+{
+    /* 数值变更后更新 */
+    if (time_on_left != lv_spinbox_get_value(guider_ui.screen_main.spinbox_time_on))
+    {
+        lv_spinbox_set_value(guider_ui.screen_main.spinbox_time_on, time_on_left);
+    }
+
+    if (time_off_left != lv_spinbox_get_value(guider_ui.screen_main.spinbox_time_off))
+    {
+        lv_spinbox_set_value(guider_ui.screen_main.spinbox_time_off, time_off_left);
+    }
+}
+
+/**
   * @brief 循环处理回调
   * @param[in]   t      定时器指针
   * @param[out]  void
@@ -262,9 +297,8 @@ static void edit_auto_exit_timer_cb(lv_timer_t * t)
 */
 static void loop_timer_cb(lv_timer_t * t)
 {
-    static bool last_run  = false;                                  /* 上次运行状态 */
-    KEY_TYPE    key_type  = Key_GetType();                          /* 当前按键类型 */
-    lv_obj_t    *obj      = lv_group_get_focused(group_main);       /* 当前聚焦对象 */
+    KEY_TYPE key_type = Key_GetType();                          /* 当前按键类型 */
+    lv_obj_t *obj     = lv_group_get_focused(group_main);       /* 当前聚焦对象 */
 
     /* 区分按键类型 */
     switch (key_type)
@@ -306,20 +340,24 @@ static void loop_timer_cb(lv_timer_t * t)
         case KEY_TYPE_ENTER:
             /* 编辑模式更改逻辑 */
 
-            /* 不处于编辑模式 */
-            if (false == State_GetEdit())
+            /* 不允许运行时编辑 */
+            if (TRUE != State_GetRun())
             {
-                /* 是否持续按下超过目标时间 */
-                if (MCU_PARAM_KEY_EDIT_ENTER_TIME <= Key_GetPressedTime())
+                /* 不处于编辑模式 */
+                if (false == State_GetEdit())
                 {
-                    /* 进入编辑模式 */
-                    edit_mode_enter();
-                }
-                /* 正在长按 */
-                else
-                {
-                    /* 开启进度条进入动画 */
-                    anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_ENTER);
+                    /* 是否持续按下超过目标时间 */
+                    if (MCU_PARAM_KEY_EDIT_ENTER_TIME <= Key_GetPressedTime())
+                    {
+                        /* 进入编辑模式 */
+                        edit_mode_enter();
+                    }
+                    /* 正在长按 */
+                    else
+                    {
+                        /* 开启进度条进入动画 */
+                        anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_ENTER);
+                    }
                 }
             }
             break;
@@ -370,19 +408,7 @@ static void loop_timer_cb(lv_timer_t * t)
             break;
     }
 
-    /**************** 运行状态 ****************/
-
-    /* 是否发生变化 */
-    if (last_run != State_GetRun())
-    {
-        /* 设置文本 */
-        lv_label_set_text(guider_ui.screen_main.label_state, (State_GetRun() ? "RUN" : "STOP"));
-        /* 设置背景颜色 */
-        lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, (State_GetRun() ? lv_color_hex(0x00FF00) : lv_color_hex(0xFF0000)), LV_PART_MAIN);
-
-        /* 更新运行状态 */
-        last_run = State_GetRun();
-    }
+    run_state_ui_update();
 }
 
 /**
