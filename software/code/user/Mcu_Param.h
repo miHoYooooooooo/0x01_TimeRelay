@@ -14,6 +14,7 @@
 *****************************************************/
 #include "Mcu_Type.h"
 #include "Bsp_Flash.h"
+#include "Bsp_Key.h"
 #include "Bsp_Relay.h"
 
 /****************************************************
@@ -23,28 +24,28 @@
 #define     MCU_PARAM_LEN                           (BSP_FLASH_SECTOR_SIZE)     /* 0x1000 = 4096-Byte */
 
 /* 继电器 */
-#define     MCU_PARAM_RELAY_ON_TIME_DEFAULT         (  0U)                      /* 默认时间和单位 */
-#define     MCU_PARAM_RELAY_ON_UNIT_DEFAULT         (RELAY_UNIT_S)
-#define     MCU_PARAM_RELAY_OFF_TIME_DEFAULT        (  0U)
-#define     MCU_PARAM_RELAY_OFF_UNIT_DEFAULT        (RELAY_UNIT_S)
+#define     MCU_PARAM_RELAY_CLOSE_VALUE_DEFAULT     (  0U)                      /* 默认时间和单位 */
+#define     MCU_PARAM_RELAY_CLOSE_UNIT_DEFAULT      (RELAY_UNIT_S)
+#define     MCU_PARAM_RELAY_OPEN_VALUE_DEFAULT      (  0U)
+#define     MCU_PARAM_RELAY_OPEN_UNIT_DEFAULT       (RELAY_UNIT_S)
 
-
-/* UI  - 闪烁时间 */
-#define     MCU_PARAM_UI_SPINBOX_BLINK_TIME         (  500U)                    /* Spinbox闪烁时间 */
-#define     MCU_PARAM_UI_ROLLER_BLINK_TIME          (  500U)                    /* Roller 闪烁时间 */
-/* 按键 - 编辑模式 */
-#define     MCU_PARAM_KEY_EDIT_ENTER_TIME           ( 2000U)                    /* 进入时间 */
-#define     MCU_PARAM_KEY_EDIT_AUTO_EXIT_TIME       (10000U)                    /* 自动退出时间 */
+/* UI  - 闪烁周期 */
+#define     MCU_PARAM_UI_SPINBOX_BLINK_PERIOD_MS    (  500U)                        /* Spinbox闪烁周期 */
+#define     MCU_PARAM_UI_ROLLER_BLINK_PERIOD_MS     (  500U)                        /* Roller 闪烁周期 */
+/* 按键 - 编辑状态 */
+#define     MCU_PARAM_KEY_EDIT_ENTER_TIME           (BSP_KEY_LONG_PRESS_TIME_MS)    /* 编辑状态进入时间 */
+#define     MCU_PARAM_KEY_EDIT_AUTO_EXIT_TIME       (10000U)                        /* 自动退出时间 */
 
 /****************************************************
                       结构体定义
 *****************************************************/
-/* 参数结构体 */
-typedef struct _PARAM_OBJECT_
+/* 参数结构体（256字节） */
+typedef struct __attribute__((aligned(1))) _PARAM_OBJECT_
 {
-    RELAY_PARAM relayOnObj;             /* 合闸参数 */
-    RELAY_PARAM relayOffObj;            /* 分闸参数 */
+    RELAY_PARAM relayCloseObj;          /* 合闸参数 */
+    RELAY_PARAM relayOpenObj;           /* 分闸参数 */
 
+    UINT8       res[244];
     UINT32      checkSum;               /* 校验和 */
 } PARAM_OBJECT;
 

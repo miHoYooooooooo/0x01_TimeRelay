@@ -23,10 +23,8 @@
 *****************************************************/
 typedef struct _STATE_OBJECT_
 {
-    BOOL bEdit;             /* 编辑模式 */
-    BOOL bRun;              /* 运行状态 */
-
-    BOOL bNeedUiUpdate;     /* 需要更新UI */
+    BOOL bEditing;          /* 编辑状态 */
+    BOOL bRunning;          /* 运行状态 */
 } STATE_OBJECT;
 
 /****************************************************
@@ -37,36 +35,36 @@ typedef struct _STATE_OBJECT_
                        函数声明
 *****************************************************/
 /**
-  * @brief 获取编辑模式状态
+  * @brief 是否处于编辑状态
   * @param[in]   void
   * @param[out]  void
-  * @return void
+  * @return 状态
 */
-BOOL State_GetEdit(void);
+BOOL State_IsEditing(void);
 
 /**
-  * @brief 设置编辑模式
-  * @param[in]   bState     编辑模式状态
+  * @brief 设置编辑状态
+  * @param[in]   bEditing   编辑状态
   * @param[out]  void
   * @return void
 */
-void State_SetEdit(BOOL bState);
+void State_SetEditing(BOOL bEditing);
 
 /**
-  * @brief 获取运行状态
+  * @brief 是否处于运行状态
   * @param[in]   void
   * @param[out]  void
-  * @return void
+  * @return 状态
 */
-BOOL State_GetRun(void);
+BOOL State_IsRunning(void);
 
 /**
   * @brief 设置运行状态
-  * @param[in]   bRun       运行状态
+  * @param[in]   bRunning   运行状态
   * @param[out]  void
   * @return void
 */
-void State_SetRun(BOOL bRun);
+void State_SetRunning(BOOL bRunning);
 
 /**
   * @brief 状态轮询函数

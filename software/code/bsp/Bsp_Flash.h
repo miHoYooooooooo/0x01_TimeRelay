@@ -39,7 +39,7 @@
   * @attention   addr必须4096-Byte对齐，len必须是4096的倍数
   * @return 执行结果
 */
-INT32 Flash_Erase(UINT32 addr, UINT32 len);
+ERROR Flash_Erase(UINT32 addr, UINT32 len);
 
 /**
   * @brief Flash写
@@ -50,7 +50,7 @@ INT32 Flash_Erase(UINT32 addr, UINT32 len);
   * @attention   addr必须256-Byte对齐
   * @return 执行结果
 */
-INT32 Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len);
+ERROR Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len);
 
 /**
   * @brief Flash读
@@ -59,7 +59,7 @@ INT32 Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len);
   * @param[out]  pData  指针
   * @return 执行结果
 */
-INT32 Flash_Read(UINT32 addr, UINT8 *pData, UINT32 len);
+ERROR Flash_Read(UINT32 addr, UINT8 *pData, UINT32 len);
 
 /****************************************************
                        函数定义

@@ -10,7 +10,6 @@
                         头文件
 *****************************************************/
 #include "Mcu_State.h"
-#include "Bsp_Key.h"
 
 /****************************************************
                         宏定义
@@ -33,47 +32,47 @@ static STATE_OBJECT stateObj = {0};
                        函数定义
 *****************************************************/
 /**
-  * @brief 获取编辑模式状态
+  * @brief 是否处于编辑状态
   * @param[in]   void
   * @param[out]  void
-  * @return void
+  * @return 状态
 */
-BOOL State_GetEdit(void)
+BOOL State_IsEditing(void)
 {
-    return stateObj.bEdit;
+    return stateObj.bEditing;
 }
 
 /**
-  * @brief 设置编辑模式
-  * @param[in]   bState     编辑模式状态
+  * @brief 设置编辑状态
+  * @param[in]   bEditing   编辑状态
   * @param[out]  void
   * @return void
 */
-void State_SetEdit(BOOL bState)
+void State_SetEditing(BOOL bEditing)
 {
-    stateObj.bEdit = bState;
+    stateObj.bEditing = bEditing;
 }
 
 /**
-  * @brief 获取运行状态
+  * @brief 是否处于运行状态
   * @param[in]   void
   * @param[out]  void
-  * @return void
+  * @return 状态
 */
-BOOL State_GetRun(void)
+BOOL State_IsRunning(void)
 {
-    return stateObj.bRun;
+    return stateObj.bRunning;
 }
 
 /**
   * @brief 设置运行状态
-  * @param[in]   bRun       运行状态
+  * @param[in]   bRunning   运行状态
   * @param[out]  void
   * @return void
 */
-void State_SetRun(BOOL bRun)
+void State_SetRunning(BOOL bRunning)
 {
-    stateObj.bRun = bRun;
+    stateObj.bRunning = bRunning;
 }
 
 /**
@@ -84,15 +83,5 @@ void State_SetRun(BOOL bRun)
 */
 void State_Loop(void)
 {
-    if (KEY_TYPE_RUN == Key_GetType())
-    {
-        /* 清空按键，防止一直按住 */
-        Key_ClearType();
-
-        /* 运行状态切换 */
-        State_SetRun(!State_GetRun());
-
-        // /* 运行状态UI更新 */
-        // run_state_ui_update();
-    }
+    ;
 }

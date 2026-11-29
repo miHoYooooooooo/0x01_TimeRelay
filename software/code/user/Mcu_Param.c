@@ -64,9 +64,15 @@ void Param_Update(void)
     paramObj.checkSum = CheckSumU32((UINT8 *)&paramObj, sizeof(PARAM_OBJECT) - 4);
 
     /* 擦除Flash */
-    Flash_Erase(MCU_PARAM_ADDR, MCU_PARAM_LEN);
+    if (ERROR_OK != Flash_Erase(MCU_PARAM_ADDR, MCU_PARAM_LEN))
+    {
+        return;
+    }
     /* 写入Flash */
-    Flash_Write(MCU_PARAM_ADDR, (UINT8 *)&paramObj, sizeof(PARAM_OBJECT));
+    if (ERROR_OK != Flash_Write(MCU_PARAM_ADDR, (UINT8 *)&paramObj, sizeof(PARAM_OBJECT)))
+    {
+        return;
+    }
 
     /* 更新备份参数 */
     paramObjBack = paramObj;
@@ -91,11 +97,13 @@ void Param_Init(void)
     /* 校验Flash里的参数是否合法 */
     if (checkSum != paramObj.checkSum)
     {
+        PRT(PRT_WARN, "[WARN][Param Lost! Use Default Param!]");
+
         /* 使用默认参数 */
-        paramObj.relayOnObj.time  = MCU_PARAM_RELAY_ON_TIME_DEFAULT;
-        paramObj.relayOnObj.unit  = MCU_PARAM_RELAY_ON_UNIT_DEFAULT;
-        paramObj.relayOffObj.time = MCU_PARAM_RELAY_OFF_TIME_DEFAULT;
-        paramObj.relayOffObj.unit = MCU_PARAM_RELAY_OFF_UNIT_DEFAULT;
+        paramObj.relayCloseObj.time = MCU_PARAM_RELAY_CLOSE_VALUE_DEFAULT;
+        paramObj.relayCloseObj.unit = MCU_PARAM_RELAY_CLOSE_UNIT_DEFAULT;
+        paramObj.relayOpenObj.time  = MCU_PARAM_RELAY_OPEN_VALUE_DEFAULT;
+        paramObj.relayOpenObj.unit  = MCU_PARAM_RELAY_OPEN_UNIT_DEFAULT;
 
         /* 写入 */
         Param_Update();

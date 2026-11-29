@@ -18,16 +18,17 @@
 #include "gg_utils.h"
 #include "custom.h"
 #include "Bsp_Clock.h"
+#include "Bsp_Key.h"
 #include "Bsp_Led.h"
 #include "Bsp_SysTick.h"
 #include "Mcu_App.h"
+#include "Mcu_Event.h"
 #include "Mcu_Param.h"
-#include "Mcu_Queue.h"
+#include "Mcu_Public.h"
 
 /****************************************************
                         宏定义
 *****************************************************/
-#define     PICO_USE_MULTICORE              (1U)        /* 是否使用多核 */
 
 /****************************************************
                       结构体定义
@@ -45,7 +46,6 @@ gg_ui_t guider_ui;
 /****************************************************
                        函数定义
 *****************************************************/
-#if  PICO_USE_MULTICORE
 /**
   * @brief 核1入口函数
   * @param[in]   void
@@ -59,10 +59,11 @@ void core1_entry(void)
 
     while (TRUE)
     {
+        ui_event_loop();
+
         lv_timer_handler();
     }
 }
-#endif
 
 /**
   * @brief 主函数
@@ -72,6 +73,8 @@ void core1_entry(void)
 */
 int main(void)
 {
+    ERROR err = ERROR_OK;
+
     /* 时钟初始化 */
     Clock_Init();
     /* SysTick初始化 */
@@ -79,17 +82,27 @@ int main(void)
 
     stdio_init_all();
 
+    /* Flash多核操作安全初始化 */
+    flash_safe_execute_core_init();
+
     /* LED初始化 */
     Led_Init();
+    /* Key初始化 */
+    Key_Init();
 
     /* 参数初始化 */
     Param_Init();
 
-    /* 队列初始化 */
-    Queue_Init(sizeof(UINT32), 8);      /* LVGL需要多核线程安全 */
+    /* 事件初始化 */
+    err = Event_Init();
+    if (ERROR_OK != err)
+    {
+        PRT(PRT_ERR, "[ERROR][Event Queue Init Fail!][%s %d]", __FUNCTION__, __LINE__);
+        return -1;
+    }
 
     /* 打印时钟信息 */
-    Clock_PrintFreq();
+    // Clock_PrintFreq();
 
     /* lvgl初始化 */
     lv_init();
@@ -100,19 +113,11 @@ int main(void)
     setup_ui(&guider_ui);
     custom_init(&guider_ui);
 
-#if  PICO_USE_MULTICORE
-    /* Flash多核操作安全初始化 */
-    flash_safe_execute_core_init();
     /* 启动多核 */
     multicore_launch_core1(core1_entry);
-#endif
 
     while (TRUE)
     {
-    #if  !PICO_USE_MULTICORE
-        lv_timer_handler();
-    #endif
-
         /* App轮询函数 */
         App_Loop();
     }

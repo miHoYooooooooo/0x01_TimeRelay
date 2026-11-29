@@ -10,8 +10,10 @@
                         头文件
 *****************************************************/
 #include "Bsp_Key.h"
+#include "pico/time.h"
 #include "hardware/gpio.h"
-#include <string.h>
+#include "hardware/sync.h"
+#include "Mcu_Event.h"
 #include "Mcu_Public.h"
 
 /****************************************************
@@ -25,12 +27,13 @@
 /****************************************************
                        全局变量
 *****************************************************/
-static KEY_OBJECT keyObj = {0};
+static repeating_timer_t keyScanTimer       = {0};
+static KEY_OBJECT        keyObj[KEY_ID_MAX] = {0};
 
 /****************************************************
                        函数声明
 *****************************************************/
-extern void Irq_GpioHandler(uint gpio, uint32_t events);
+static bool Key_Scan(repeating_timer_t *rt);
 
 /****************************************************
                        函数定义
@@ -48,158 +51,269 @@ static void hardware_init(void)
     gpio_init(BSP_KEY_DOWN_PIN);
     gpio_init(BSP_KEY_ENTER_PIN);
     gpio_init(BSP_KEY_RUN_PIN);
-    /* 设置外部中断 */
-    gpio_set_irq_enabled_with_callback(BSP_KEY_UP_PIN,    GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, &Irq_GpioHandler);
-    gpio_set_irq_enabled_with_callback(BSP_KEY_DOWN_PIN,  GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, &Irq_GpioHandler);
-    gpio_set_irq_enabled_with_callback(BSP_KEY_ENTER_PIN, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, &Irq_GpioHandler);
-    gpio_set_irq_enabled_with_callback(BSP_KEY_RUN_PIN,   GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, &Irq_GpioHandler);
+
+    /* 添加扫描定时器 */
+    add_repeating_timer_ms(-BSP_KEY_SCAN_PERIOD_MS, Key_Scan, NULL, &keyScanTimer);
 }
 
 /**
-  * @brief 按键按下
-  * @param[in]   type   按键类型
+  * @brief 按键扫描
+  * @param[in]   id     按键ID
   * @param[out]  void
-  * @return void
+  * @return 按键状态
 */
-void Key_Press(KEY_TYPE type)
+static BOOL Key_GetLevel(KEY_ID id)
 {
-    memset(&keyObj, 0, sizeof(KEY_OBJECT));
-
-    keyObj.lastTick     = GetSysTick();
-    keyObj.pressingType = type;
-    keyObj.bPassing     = TRUE;
-}
-
-/**
-  * @brief 按键释放
-  * @param[in]   type   按键类型
-  * @param[out]  void
-  * @return void
-*/
-void Key_Release(KEY_TYPE type)
-{
-    if (keyObj.pressingType == type)
+    switch (id)
     {
-        /* 计算按下的时间 */
-        keyObj.pressedTick = DIFF(keyObj.lastTick, GetSysTick());
+        default:
+            return BSP_KEY_RELEASE_GPIO_LEVEL;
 
-        /* 更新 */
-        keyObj.bPassing     = FALSE;
-        keyObj.pressingType = KEY_TYPE_NULL;
-        keyObj.pressedType  = type;
-    }
-    else
-    {
-        memset(&keyObj, 0, sizeof(KEY_OBJECT));
+        case KEY_ID_UP:
+            return gpio_get(BSP_KEY_UP_PIN);
+
+        case KEY_ID_DOWN:
+            return gpio_get(BSP_KEY_DOWN_PIN);
+
+        case KEY_ID_ENTER:
+            return gpio_get(BSP_KEY_ENTER_PIN);
+
+        case KEY_ID_RUN:
+            return gpio_get(BSP_KEY_RUN_PIN);
     }
 }
 
 /**
-  * @brief 立刻获取按键类型
+  * @brief 按键扫描
+  * @param[in]   id     按键ID
+  * @param[out]  void
+  * @return void
+*/
+static bool Key_Scan(repeating_timer_t *rt)
+{
+    UINT8 idx = 0;
+
+    for (idx = 0; idx < KEY_ID_MAX; ++idx)
+    {
+        /* 如果不处于按下状态 */
+        if (FALSE == keyObj[idx].state.bit.pressed)
+        {
+            /* 查看是否正在按着 */
+            if (BSP_KEY_PRESS_GPIO_LEVEL == Key_GetLevel((KEY_ID)idx))
+            {
+                /* 滤波次数++ */
+                keyObj[idx].filterCnt++;
+
+                /* 是否达到滤波阈值 */
+                if (BSP_KEY_FILTER_SAMPLE_COUNT <= keyObj[idx].filterCnt)
+                {
+                    /* 记录按下时的时间戳 */
+                    keyObj[idx].pressedTick = GetSysTick();
+
+                    /* 更新按下状态标志位 */
+                    keyObj[idx].state.bit.pressed = TRUE;
+
+                    /* 等待触发按下事件 */
+                    keyObj[idx].statePending.bit.pressed = TRUE;
+                }
+            }
+            else
+            {
+                /* 清空滤波次数 */
+                keyObj[idx].filterCnt = 0;
+            }
+        }
+        /* 处于按下状态 */
+        else
+        {
+            /* 查看是否已经松开 */
+            if (BSP_KEY_RELEASE_GPIO_LEVEL == Key_GetLevel((KEY_ID)idx))
+            {
+                /* 滤波次数-- */
+                keyObj[idx].filterCnt--;
+
+                /* 是否达到滤波阈值 */
+                if (keyObj[idx].filterCnt <= 0)
+                {
+                    /* 记录松开时的时间戳 */
+                    keyObj[idx].releasedTick = GetSysTick();
+
+                    /* 如果没触发过长按，则可能满足单击条件 */
+                    if (FALSE == keyObj[idx].state.bit.longPressed)
+                    {
+                        /* 判断是否满足单击条件 */
+                        if (BSP_KEY_CLICK_TIME_MS <= DIFF(keyObj[idx].pressedTick, keyObj[idx].releasedTick))
+                        {
+                            /* 等待触发单击事件 */
+                            keyObj[idx].statePending.bit.clicked = TRUE;
+                        }
+                    }
+
+                    /* 更新松开状态标志位 */
+                    keyObj[idx].state.bit.released = TRUE;
+
+                    /* 等待触发松开事件 */
+                    keyObj[idx].statePending.bit.released = TRUE;
+
+                    /* 单次状态完毕，清空 */
+                    keyObj[idx].state.state = 0;
+                }
+            }
+            /* 还在按着 */
+            else
+            {
+                /* 重置滤波次数 */
+                keyObj[idx].filterCnt = BSP_KEY_FILTER_SAMPLE_COUNT;
+
+                /* 如果没触发过长按 */
+                if (FALSE == keyObj[idx].state.bit.longPressed)
+                {
+                    /* 判断长按 */
+                    if (BSP_KEY_LONG_PRESS_TIME_MS <= DIFF(keyObj[idx].pressedTick, GetSysTick()))
+                    {
+                        /* 更新长按状态标志位 */
+                        keyObj[idx].state.bit.longPressed = TRUE;
+
+                        /* 记录长按时的时间戳，方便处理重复长按事件 */
+                        keyObj[idx].repeatTick = GetSysTick();
+
+                        /* 等待触发长按事件 */
+                        keyObj[idx].statePending.bit.longPressed = TRUE;
+                    }
+                }
+                else
+                {
+                    /* 判断重复长按 */
+                    if (BSP_KEY_LONG_PRESS_TIME_MS <= DIFF(keyObj[idx].repeatTick, GetSysTick()))
+                    {
+                        /* 刷新时间戳 */
+                        keyObj[idx].repeatTick = GetSysTick();
+
+                        /* 等待触发重复长按事件 */
+                        keyObj[idx].statePending.bit.longPressedRepeat = TRUE;
+                    }
+                }
+            }
+        }
+    }
+
+    return TRUE;
+}
+
+/**
+  * @brief 按键轮询
+  * @param[in]   void
+  * @param[out]  void
+  * @return void
+*/
+void Key_Loop(void)
+{
+    UINT8  idx      = 0;
+    UINT32 irqState = 0;
+    KEY_STATE    statePending   = {0};
+    EVENT_OBJECT eventObj       = {EVENT_TYPE_NULL};
+
+    for (idx = 0; idx < KEY_ID_MAX; ++idx)
+    {
+        /* 是否存在等待处理的状态 */
+        if (0 == keyObj[idx].statePending.state)
+        {
+            continue;
+        }
+
+        /* 临界区保护 */
+        irqState = save_and_disable_interrupts();
+        statePending = keyObj[idx].statePending;
+        keyObj[idx].statePending.state = 0;
+        restore_interrupts(irqState);
+
+        /* 事件类型转换 */
+        switch ((KEY_ID)idx)
+        {
+            default:
+                continue;
+
+            case KEY_ID_UP:
+                eventObj.type = EVENT_TYPE_KEY_UP;
+                break;
+
+            case KEY_ID_DOWN:
+                eventObj.type = EVENT_TYPE_KEY_DOWN;
+                break;
+
+            case KEY_ID_ENTER:
+                eventObj.type = EVENT_TYPE_KEY_ENTER;
+                break;
+
+            case KEY_ID_RUN:
+                eventObj.type = EVENT_TYPE_KEY_RUN;
+                break;
+        }
+
+        /* 事件子类型转换 */
+        if (TRUE == statePending.bit.pressed)
+        {
+            eventObj.subType = EVENT_SUBTYPE_KEY_PRESS;
+            Event_Post(EVENT_TARGET_APP, &eventObj);
+        }
+        if (TRUE == statePending.bit.clicked)
+        {
+            eventObj.subType = EVENT_SUBTYPE_KEY_CLICK;
+            Event_Post(EVENT_TARGET_APP, &eventObj);
+        }
+        if (TRUE == statePending.bit.longPressed)
+        {
+            eventObj.subType = EVENT_SUBTYPE_KEY_LONG_PRESS;
+            Event_Post(EVENT_TARGET_APP, &eventObj);
+        }
+        if (TRUE == statePending.bit.longPressedRepeat)
+        {
+            eventObj.subType = EVENT_SUBTYPE_KEY_LONG_PRESS_REPEAT;
+            Event_Post(EVENT_TARGET_APP, &eventObj);
+        }
+        if (TRUE == statePending.bit.released)
+        {
+            eventObj.subType = EVENT_SUBTYPE_KEY_RELEASE;
+            Event_Post(EVENT_TARGET_APP, &eventObj);
+        }
+    }
+}
+
+/**
+  * @brief 获取首个处于按下状态的按键ID
   * @param[in]   void
   * @param[out]  void
   * @return 按键类型
 */
-KEY_TYPE Key_GetTypeImmediately(void)
+KEY_ID Key_GetFirstPressedID(void)
 {
-    /* 直接判断端口 */
-    if (0 == gpio_get(BSP_KEY_UP_PIN))
+    UINT8 idx = 0;
+
+    for (idx = 0; idx < KEY_ID_MAX; ++idx)
     {
-        return KEY_TYPE_UP;
-    }
-    else if (0 == gpio_get(BSP_KEY_DOWN_PIN))
-    {
-        return KEY_TYPE_DOWN;
-    }
-    else if (0 == gpio_get(BSP_KEY_ENTER_PIN))
-    {
-        return KEY_TYPE_ENTER;
+        if (TRUE == keyObj[idx].state.bit.pressed)
+        {
+            return (KEY_ID)idx;
+        }
     }
 
-    return KEY_TYPE_NULL;
+    return KEY_ID_NULL;
 }
 
 /**
-  * @brief 获取按键类型
+  * @brief 获取按键是否按下
   * @param[in]   void
   * @param[out]  void
-  * @return 按键类型
+  * @return 是否按下
 */
-KEY_TYPE Key_GetType(void)
+BOOL Key_IsPressed(KEY_ID id)
 {
-    KEY_TYPE type = KEY_TYPE_NULL;
-
-    /* 按住 */
-    if (KEY_TYPE_NULL != keyObj.pressingType)
+    if (KEY_ID_MAX <= id)
     {
-        type = keyObj.pressingType;
-    }
-    /* 按下 */
-    else if (KEY_TYPE_NULL != keyObj.pressedType)
-    {
-        type = keyObj.pressedType;
-
-        keyObj.pressedType = KEY_TYPE_NULL;
-    }
-    else
-    {
-        type = KEY_TYPE_NULL;
+        return FALSE;
     }
 
-    return type;
-}
-
-/**
-  * @brief 清空按键类型
-  * @param[in]   void
-  * @param[out]  void
-  * @return void
-*/
-void Key_ClearType(void)
-{
-    memset(&keyObj, 0, sizeof(KEY_OBJECT));
-}
-
-/**
-  * @brief 获取按下的持续时间
-  * @param[in]   void
-  * @param[out]  void
-  * @return 时间
-*/
-UINT32 Key_GetPressedTime(void)
-{
-    /* 有按键在按住or按下 */
-    if ((KEY_TYPE_NULL != keyObj.pressingType)
-     || (KEY_TYPE_NULL != keyObj.pressedType))
-    {
-        keyObj.pressedTick = DIFF(keyObj.lastTick, GetSysTick());
-
-        return keyObj.pressedTick;
-    }
-
-    return 0;
-}
-
-/**
-  * @brief 清空按下的持续时间
-  * @param[in]   void
-  * @param[out]  void
-  * @return void
-*/
-void Key_ClearPressedTime(void)
-{
-    keyObj.lastTick = GetSysTick();
-}
-
-/**
-  * @brief 获取是否正在按住
-  * @param[in]   void
-  * @param[out]  void
-  * @return void
-*/
-BOOL Key_IsPressing(void)
-{
-    return keyObj.bPassing;
+    return keyObj[id].state.bit.pressed;
 }
 
 /**

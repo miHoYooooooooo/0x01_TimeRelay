@@ -15,7 +15,9 @@
 #include "lvgl.h"
 #include "custom.h"
 #include "Bsp_Key.h"
+#include "Mcu_Event.h"
 #include "Mcu_Param.h"
+#include "Mcu_Public.h"
 #include "Mcu_State.h"
 
 /*********************
@@ -28,24 +30,31 @@
 /* ¶¯»­ÀàÐÍÃ¶¾Ù */
 typedef enum _ANIM_TYPE_
 {
-    ANIM_TYPE_NULL            = 0,
+    ANIM_TYPE_NULL = 0,
 
-    ANIM_TYPE_BAR_FAST_REWIND = 1,              /* Bar¿ìËÙ»ØÍË¶¯»­£º   ¿ìËÙ´Ó100µ½0 */
-    ANIM_TYPE_BAR_ENTER       = 2,              /* Bar½øÈë¶¯»­£º       ÂýËÙ´Ó0µ½100 */
-    ANIM_TYPE_BAR_AUTO_EXIT   = 3,              /* Bar³¬Ê±×Ô¶¯ÍË³ö¶¯»­£ºÂýËÙ´Ó100µ½0 */
-    ANIM_TYPE_BAR_MANUAL_EXIT = 4,              /* BarÊÖ¶¯ÍË³ö¶¯»­£º ¿ìËÙ´Óµ±Ç°Öµµ½0 */
+    ANIM_TYPE_BAR_FAST_REWIND,      /* Bar¿ìËÙ»ØÍË¶¯»­£¨¿ìËÙ´Óµ±Ç°Öµµ½0£©*/
+    ANIM_TYPE_BAR_ENTER,            /* Bar½øÈë¶¯»­£¨ÂýËÙ´Ó0µ½100£©*/
+    ANIM_TYPE_BAR_AUTO_EXIT,        /* Bar³¬Ê±×Ô¶¯ÍË³ö¶¯»­£¨ÂýËÙ´Ó100µ½0£©*/
+    ANIM_TYPE_BAR_MANUAL_EXIT,      /* BarÊÖ¶¯ÍË³ö¶¯»­£¨¿ìËÙ´Óµ±Ç°Öµµ½0£©*/
 } ANIM_TYPE;
 
-/* ¶¯»­¶ÔÏó½á¹¹Ìå */
-typedef struct _ANIM_OBJECT_
+/* ¶¯»­ÐÅÏ¢½á¹¹Ìå */
+typedef struct _ANIM_INFO_
 {
     void * var;                     /* ¶¯»­¶ÔÏó */
     int32_t  start;                 /* ÆðÊ¼Öµ   */
     int32_t  end;                   /* ½áÊøÖµ   */
-    uint32_t duration;              /* ¶¯»­Ê±³¤ */
     uint32_t delay;                 /* ²¥·ÅÑÓÊ± */
+    uint32_t duration;              /* ¶¯»­Ê±³¤ */
     uint32_t repeat_cnt;            /* ÖØ¸´´ÎÊý */
     uint32_t repeat_delay;          /* ÖØ¸´ÑÓÊ± */
+} ANIM_INFO;
+
+/* ¶¯»­¶ÔÏó½á¹¹Ìå */
+typedef struct _ANIM_OBJECT_
+{
+    lv_anim_t anim_t;               /* ÖØ¸´¾ä±ú */
+    ANIM_TYPE type;                 /* µ±Ç°ÀàÐÍ */
 } ANIM_OBJECT;
 
 /**********************
@@ -59,19 +68,62 @@ typedef struct _ANIM_OBJECT_
 /* ¼üÅÌ */
 extern lv_indev_t *indev_keypad;
 /* ×é */
-static lv_group_t *group_main                  = NULL;
+static lv_group_t *group_main                   = NULL;
 /* ¶¨Ê±Æ÷ */
-static lv_timer_t *timer_loop                  = NULL;              /* Ñ­»·Ö´ÐÐ */
-static lv_timer_t *timer_spinbox_blink         = NULL;              /* SpinboxÎÄ×ÖÉÁË¸ */
-static lv_timer_t *timer_roller_blink          = NULL;              /* Roller ÎÄ×ÖÉÁË¸ */
-static lv_timer_t *timer_edit_auto_exit        = NULL;              /* ±à¼­Ä£Ê½³¬Ê±ÍË³ö */
+static lv_timer_t *timer_spinbox_blink          = NULL;             /* SpinboxÎÄ×ÖÉÁË¸ */
+static lv_timer_t *timer_roller_blink           = NULL;             /* Roller ÎÄ×ÖÉÁË¸ */
 /* ¶¯»­ */
-static lv_anim_t   anim_bar_edit_progress      = {0};               /* ±à¼­Ä£Ê½½ø¶ÈÌõ¶¯»­ */
-static ANIM_TYPE   anim_bar_edit_progress_type = ANIM_TYPE_NULL;    /* ±à¼­Ä£Ê½½ø¶ÈÌõµ±Ç°¶¯»­ÀàÐÍ */
+static ANIM_OBJECT anim_bar_edit_progress_obj   = {0};              /* ±à¼­×´Ì¬½ø¶ÈÌõ¶¯»­ */
 
 /**********************
  *      FUNCTION
  **********************/
+static void anim_start(ANIM_OBJECT *anim_obj, ANIM_TYPE type);
+
+/**
+  * @brief ½øÈë±à¼­×´Ì¬
+  * @param[in]   void
+  * @param[out]  void
+  * @return void
+*/
+static void edit_mode_enter(void)
+{
+    /* Í¬²½±à¼­×´Ì¬ */
+    State_SetEditing(true);
+
+    /* ÊÖ¶¯´¥·¢Ê×¸ö¶ÔÏóµÄ½¹µãÊÂ¼þ */
+    lv_group_focus_obj(lv_group_get_obj_by_index(group_main, 0));
+
+    /* ¿ªÆô³¬Ê±×Ô¶¯ÍË³ö¶¯»­ */
+    anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_AUTO_EXIT);
+}
+
+/**
+  * @brief ÍË³ö±à¼­×´Ì¬
+  * @param[in]   void
+  * @param[out]  void
+  * @return void
+*/
+static void edit_mode_exit(void)
+{
+    PARAM_OBJECT *pParamObj = Param_GetObj();
+
+    /* Í¬²½±à¼­×´Ì¬ */
+    State_SetEditing(false);
+
+    /* ÊÖ¶¯´¥·¢µ±Ç°¶ÔÏóµÄÊ§È¥½¹µãÊÂ¼þ */
+    lv_obj_send_event(lv_group_get_focused(group_main), LV_EVENT_DEFOCUSED, lv_group_get_focused(group_main));
+
+    /* »ñÈ¡²ÎÊý */
+    pParamObj->relayCloseObj.time   = lv_spinbox_get_value(guider_ui.screen_main.spinbox_time_on);
+    pParamObj->relayOpenObj.time    = lv_spinbox_get_value(guider_ui.screen_main.spinbox_time_off);
+    pParamObj->relayCloseObj.unit   = (RELAY_UNIT)lv_roller_get_selected(guider_ui.screen_main.roller_time_on_unit);
+    pParamObj->relayOpenObj.unit    = (RELAY_UNIT)lv_roller_get_selected(guider_ui.screen_main.roller_time_off_unit);
+
+    /* ¸üÐÂ²ÎÊý */
+    Param_Update();
+}
+
 /**
   * @brief ¶¯»­Ö´ÐÐ»Øµ÷
   * @param[in]   obj    ¶ÔÏó
@@ -81,334 +133,269 @@ static ANIM_TYPE   anim_bar_edit_progress_type = ANIM_TYPE_NULL;    /* ±à¼­Ä£Ê½½
 */
 static void anim_exec_cb(void * obj, int32_t v)
 {
-    /* ±à¼­Ä£Ê½½ø¶ÈÌõ */
+    /* ±à¼­×´Ì¬½ø¶ÈÌõ */
     if (obj == guider_ui.screen_main.bar_edit_progress)
     {
         /* ÉèÖÃÊýÖµ */
-        lv_bar_set_value(obj, v, LV_ANIM_ON);
+        lv_bar_set_value(obj, v, LV_ANIM_OFF);
     }
 }
 
 /**
   * @brief ¶¯»­Íê³É»Øµ÷
-  * @param[in]   a      ¶ÔÏó
+  * @param[in]   a      ¶¯»­¶ÔÏó
   * @param[out]  void
   * @return void
 */
 static void anim_completed_cb(lv_anim_t * a)
 {
-    /* Çå¿Õ¶ÔÓ¦¿Ø¼þµ±Ç°¶¯»­ÀàÐÍ */
+    ANIM_TYPE type = ANIM_TYPE_NULL;
+
+    /* ±à¼­×´Ì¬½ø¶ÈÌõ */
     if (a->var == guider_ui.screen_main.bar_edit_progress)
     {
-        anim_bar_edit_progress_type = ANIM_TYPE_NULL;
-    }
-}
+        /* ±£´æ²¢Çå¿Õ¶ÔÓ¦¿Ø¼þµ±Ç°¶¯»­ÀàÐÍ */
+        type = anim_bar_edit_progress_obj.type;
+        anim_bar_edit_progress_obj.type = ANIM_TYPE_NULL;
 
-/**
-  * @brief ¿ªÊ¼¶¯»­
-  * @param[in]   a              ¶¯»­¶ÔÏó
-  * @param[in]   type           ¶¯»­ÀàÐÍ
-  * @param[out]  void
-  * @return void
-*/
-static void anim_start(lv_anim_t * a, ANIM_TYPE type)
-{
-    ANIM_OBJECT anim_obj = {0};
-
-    /* ±à¼­Ä£Ê½½ø¶ÈÌõ */
-    if (a == &anim_bar_edit_progress)
-    {
-        /* ¸ù¾Ý¶¯»­ÀàÐÍÇø·Ö */
+        /* Çø·Öµ±Ç°¶¯»­ÀàÐÍ */
         switch (type)
         {
             default:
                 break;
 
+            /* Bar½øÈë¶¯»­ */
+            case ANIM_TYPE_BAR_ENTER:
+                /* ½øÈë±à¼­×´Ì¬ */
+                edit_mode_enter();
+                break;
+
+            /* BarÊÖ¶¯×Ô¶¯¶¯»­ */
+            case ANIM_TYPE_BAR_AUTO_EXIT:
+            /* BarÊÖ¶¯ÍË³ö¶¯»­ */
+            case ANIM_TYPE_BAR_MANUAL_EXIT:
+                /* ÍË³ö±à¼­×´Ì¬ */
+                edit_mode_exit();
+                break;
+        }
+    }
+}
+
+/**
+  * @brief ¿ªÊ¼¶¯»­
+  * @param[in]   anim_obj       ¶¯»­¶ÔÏó
+  * @param[in]   type           ¶¯»­ÀàÐÍ
+  * @param[out]  void
+  * @return void
+*/
+static void anim_start(ANIM_OBJECT *anim_obj, ANIM_TYPE type)
+{
+    ANIM_INFO anim_info = {0};
+
+    /* ±à¼­×´Ì¬½ø¶ÈÌõ */
+    if (anim_obj == &anim_bar_edit_progress_obj)
+    {
+        /* ¸ù¾Ý¶¯»­ÀàÐÍÇø·Ö */
+        switch (type)
+        {
+            default:
+                return;
+
             /* Bar¿ìËÙ»ØÍË¶¯»­£º¿ìËÙ´Óµ±Ç°Öµµ½0 */
             case ANIM_TYPE_BAR_FAST_REWIND:
             /* BarÊÖ¶¯ÍË³ö¶¯»­£º ¿ìËÙ´Óµ±Ç°Öµµ½0 */
             case ANIM_TYPE_BAR_MANUAL_EXIT:
-                /* ²»ÔÊÐí×ÔÎÒ´ò¶Ï */
-                if (type == anim_bar_edit_progress_type)
-                {
-                    return;
-                }
-                anim_obj.var          = guider_ui.screen_main.bar_edit_progress;
-                anim_obj.start        = lv_bar_get_value(guider_ui.screen_main.bar_edit_progress);
-                anim_obj.end          = 0;
-                anim_obj.duration     = 150;
-                anim_obj.delay        = 10;
-                anim_obj.repeat_cnt   = 0;
-                anim_obj.repeat_delay = 0;
+                anim_info.var           = guider_ui.screen_main.bar_edit_progress;
+                anim_info.start         = lv_bar_get_value(guider_ui.screen_main.bar_edit_progress);
+                anim_info.end           = 0;
+                anim_info.delay         = 10;
+                anim_info.duration      = 150;
+                anim_info.repeat_cnt    = 0;
+                anim_info.repeat_delay  = 0;
                 break;
 
             /* Bar½øÈë¶¯»­£ºÂýËÙ´Ó0µ½100 */
             case ANIM_TYPE_BAR_ENTER:
-                /* ²»ÔÊÐí×ÔÎÒ´ò¶Ï */
-                if (type == anim_bar_edit_progress_type)
-                {
-                    return;
-                }
-                anim_obj.var          = guider_ui.screen_main.bar_edit_progress;
-                anim_obj.start        = 0;
-                anim_obj.end          = lv_bar_get_max_value(guider_ui.screen_main.bar_edit_progress);
-                anim_obj.duration     = MCU_PARAM_KEY_EDIT_ENTER_TIME;
-                anim_obj.delay        = 10;
-                anim_obj.repeat_cnt   = 0;
-                anim_obj.repeat_delay = 0;
+                anim_info.var           = guider_ui.screen_main.bar_edit_progress;
+                anim_info.start         = 0;
+                anim_info.end           = lv_bar_get_max_value(guider_ui.screen_main.bar_edit_progress);
+                anim_info.delay         = 10;
+                anim_info.duration      = MCU_PARAM_KEY_EDIT_ENTER_TIME - anim_info.delay;
+                anim_info.repeat_cnt    = 0;
+                anim_info.repeat_delay  = 0;
                 break;
 
             /* Bar³¬Ê±×Ô¶¯ÍË³ö¶¯»­£ºÂýËÙ´Ó100µ½0 */
             case ANIM_TYPE_BAR_AUTO_EXIT:
-                anim_obj.var          = guider_ui.screen_main.bar_edit_progress;
-                anim_obj.start        = lv_bar_get_max_value(guider_ui.screen_main.bar_edit_progress);
-                anim_obj.end          = 0;
-                anim_obj.duration     = MCU_PARAM_KEY_EDIT_AUTO_EXIT_TIME;
-                anim_obj.delay        = 100;        /* ÕâÀïµÄÑÓÊ±ÊÇÎªÁË³¤°´µ÷½ÚÊ±¼äÊ±£¬½ø¶ÈÌõµÄÁ¬¹áÐÔ */
-                anim_obj.repeat_cnt   = 0;
-                anim_obj.repeat_delay = 0;
+                anim_info.var           = guider_ui.screen_main.bar_edit_progress;
+                anim_info.start         = lv_bar_get_max_value(guider_ui.screen_main.bar_edit_progress);
+                anim_info.end           = 0;
+                anim_info.delay         = 500;        /* ÕâÀïµÄÑÓÊ±ÊÇÎªÁË³¤°´µ÷½ÚÊ±¼äÊ±£¬½ø¶ÈÌõµÄÁ¬¹áÐÔ */
+                anim_info.duration      = MCU_PARAM_KEY_EDIT_AUTO_EXIT_TIME - anim_info.delay;
+                anim_info.repeat_cnt    = 0;
+                anim_info.repeat_delay  = 0;
                 break;
         }
 
         /* ¸üÐÂµ±Ç°¶¯»­ÀàÐÍ */
-        anim_bar_edit_progress_type = type;
+        anim_bar_edit_progress_obj.type = type;
     }
 
     /* ÅäÖÃ */
-    lv_anim_delete          (a, NULL);
-    lv_anim_init            (a);
-    lv_anim_set_var         (a, anim_obj.var);
-    lv_anim_set_exec_cb     (a, anim_exec_cb);
-    lv_anim_set_completed_cb(a, anim_completed_cb);
-    lv_anim_set_values      (a, anim_obj.start, anim_obj.end);
-    lv_anim_set_duration    (a, anim_obj.duration);
-    lv_anim_set_delay       (a, anim_obj.delay);
-    lv_anim_set_repeat_count(a, anim_obj.repeat_cnt);
-    lv_anim_set_repeat_delay(a, anim_obj.repeat_delay);
-    lv_anim_start(a);
+    lv_anim_init            (&anim_obj->anim_t);
+    lv_anim_set_var         (&anim_obj->anim_t, anim_info.var);
+    lv_anim_set_exec_cb     (&anim_obj->anim_t, anim_exec_cb);
+    lv_anim_set_completed_cb(&anim_obj->anim_t, anim_completed_cb);
+    lv_anim_set_values      (&anim_obj->anim_t, anim_info.start, anim_info.end);
+    lv_anim_set_delay       (&anim_obj->anim_t, anim_info.delay);
+    lv_anim_set_duration    (&anim_obj->anim_t, anim_info.duration);
+    lv_anim_set_repeat_count(&anim_obj->anim_t, anim_info.repeat_cnt);
+    lv_anim_set_repeat_delay(&anim_obj->anim_t, anim_info.repeat_delay);
+    lv_anim_start(&anim_obj->anim_t);
 }
 
 /**
-  * @brief ½øÈë±à¼­Ä£Ê½
-  * @param[in]   void
+  * @brief Í£Ö¹¶¯»­
+  * @param[in]   anim_obj       ¶¯»­¶ÔÏó
   * @param[out]  void
   * @return void
 */
-static void edit_mode_enter(void)
+static void anim_stop(ANIM_OBJECT *anim_obj)
 {
-    /* Í¬²½±à¼­Ä£Ê½×´Ì¬ */
-    State_SetEdit(true);
-
-    /* ÊÖ¶¯´¥·¢Ê×¸ö¶ÔÏóµÄ½¹µãÊÂ¼þ */
-    lv_group_focus_obj(lv_group_get_obj_by_index(group_main, 0));
-
-    /* »Ö¸´¶¨Ê±Æ÷£¨±à¼­Ä£Ê½³¬Ê±ÍË³ö£© */
-    lv_timer_reset (timer_edit_auto_exit);
-    lv_timer_resume(timer_edit_auto_exit);
-
-    /* ¸úËæ±à¼­Ä£Ê½×Ô¶¯ÍË³ö¶¨Ê±Æ÷À´ÏÔÊ¾Ê£Óà²Ù×÷Ê±¼ä */
-    anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_AUTO_EXIT);
-}
-
-/**
-  * @brief ÍË³ö±à¼­Ä£Ê½
-  * @param[in]   bAuto  ×Ô¶¯ÍË³ö±êÖ¾Î»
-  * @param[out]  void
-  * @return void
-*/
-static void edit_mode_exit(bool bAuto)
-{
-    PARAM_OBJECT *pParamObj = Param_GetObj();
-
-    /* Í¬²½±à¼­Ä£Ê½×´Ì¬ */
-    State_SetEdit(false);
-
-    /* ·ÀÖ¹Ã»ËÉ¿ª°´¼ü¾ÍÓÖ½øÈë±à¼­Ä£Ê½ÁË */
-    Key_ClearType();
-
-    /* ÊÖ¶¯´¥·¢µ±Ç°¶ÔÏóµÄÊ§È¥½¹µãÊÂ¼þ */
-    lv_obj_send_event(lv_group_get_focused(group_main), LV_EVENT_DEFOCUSED, lv_group_get_focused(group_main));
-
-    /* ÔÝÍ£¶¨Ê±Æ÷£¨±à¼­Ä£Ê½³¬Ê±ÍË³ö£© */
-    lv_timer_pause(timer_edit_auto_exit);
-
-    /* »ñÈ¡²ÎÊý */
-    pParamObj->relayOnObj.time  = lv_spinbox_get_value(guider_ui.screen_main.spinbox_time_on);
-    pParamObj->relayOffObj.time = lv_spinbox_get_value(guider_ui.screen_main.spinbox_time_off);
-    pParamObj->relayOnObj.unit  = (RELAY_UNIT)lv_roller_get_selected(guider_ui.screen_main.roller_time_on_unit);
-    pParamObj->relayOffObj.unit = (RELAY_UNIT)lv_roller_get_selected(guider_ui.screen_main.roller_time_off_unit);
-
-    /* ¸üÐÂ²ÎÊý */
-    Param_Update();
-}
-
-/**
-  * @brief ±à¼­Ä£Ê½³¬Ê±ÍË³ö¶¨Ê±Æ÷»Øµ÷
-  * @param[in]   t      ¶¨Ê±Æ÷Ö¸Õë
-  * @param[out]  void
-  * @return void
-*/
-static void edit_auto_exit_timer_cb(lv_timer_t * t)
-{
-    /* ³¬Ê±×Ô¶¯ÍË³ö±à¼­Ä£Ê½ */
-    edit_mode_exit(true);
-}
-
-/**
-  * @brief ÔËÐÐ×´Ì¬UI¸üÐÂ
-  * @param[in]   void
-  * @param[out]  void
-  * @return void
-*/
-void run_state_ui_update(void)
-{
-    /* ÉèÖÃÎÄ±¾ */
-    lv_label_set_text(guider_ui.screen_main.label_state, (State_GetRun() ? "RUN" : "STOP"));
-    /* ÉèÖÃ±³¾°ÑÕÉ« */
-    lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, (State_GetRun() ? lv_color_hex(0x00FF00) : lv_color_hex(0xFF0000)), LV_PART_MAIN);
-}
-
-/**
-  * @brief Ê£ÓàÊ±¼äUI¸üÐÂ
-  * @param[in]   time_on_left       ONÊýÖµ
-  * @param[in]   time_off_left      OFFÊýÖµ
-  * @param[out]  void
-  * @return void
-*/
-void time_left_ui_update(uint32_t time_on_left, uint32_t time_off_left)
-{
-    /* ÊýÖµ±ä¸üºó¸üÐÂ */
-    if (time_on_left != lv_spinbox_get_value(guider_ui.screen_main.spinbox_time_on))
+    /* ±à¼­×´Ì¬½ø¶ÈÌõ */
+    if (anim_obj == &anim_bar_edit_progress_obj)
     {
-        lv_spinbox_set_value(guider_ui.screen_main.spinbox_time_on, time_on_left);
-    }
+        /* É¾³ýËùÓÐ¶¯»­ */
+        lv_anim_delete(anim_obj->anim_t.var, NULL);
+        /* Çå¿Õµ±Ç°¶¯»­ÀàÐÍ */
+        anim_bar_edit_progress_obj.type = ANIM_TYPE_NULL;
 
-    if (time_off_left != lv_spinbox_get_value(guider_ui.screen_main.spinbox_time_off))
-    {
-        lv_spinbox_set_value(guider_ui.screen_main.spinbox_time_off, time_off_left);
+        /* Èç¹û½ø¶ÈÌõÓÐÖµ */
+        if (0 != lv_bar_get_value(guider_ui.screen_main.bar_edit_progress))
+        {
+            /* Çå¿Õ½ø¶ÈÌõ */
+            lv_bar_set_value(guider_ui.screen_main.bar_edit_progress, 0, LV_ANIM_ON);
+        }
     }
 }
 
 /**
-  * @brief Ñ­»·´¦Àí»Øµ÷
-  * @param[in]   t      ¶¨Ê±Æ÷Ö¸Õë
+  * @brief UIÊÂ¼þ´¦Àí»Øµ÷
+  * @param[in]   void
   * @param[out]  void
   * @return void
 */
-static void loop_timer_cb(lv_timer_t * t)
+void ui_event_loop(void)
 {
-    KEY_TYPE key_type = Key_GetType();                          /* µ±Ç°°´¼üÀàÐÍ */
-    lv_obj_t *obj     = lv_group_get_focused(group_main);       /* µ±Ç°¾Û½¹¶ÔÏó */
+    lv_obj_t *pFocusedObj = lv_group_get_focused(group_main);       /* µ±Ç°¾Û½¹¶ÔÏó */
+    EVENT_OBJECT eventObj = {EVENT_TYPE_NULL};
 
-    /* Çø·Ö°´¼üÀàÐÍ */
-    switch (key_type)
+    if (true == Event_Get(EVENT_TARGET_UI, &eventObj))
     {
-        default:
-            break;
+        switch (eventObj.subType)
+        {
+            default:
+                break;
 
-        /* NULL */
-        case KEY_TYPE_NULL:
-            /* ·Ç±à¼­Ä£Ê½ */
-            if (false == State_GetEdit())
-            {
-                /* Èç¹ûµ±Ç°±à¼­Ä£Ê½½ø¶ÈÌõÓÐÖµ£¬Ôò´ú±í»¹Ã»ÓÐ½øÈë¾ÍËÉ¿ª°´¼üÁË */
-                if (0 != lv_bar_get_value(guider_ui.screen_main.bar_edit_progress))
+            /* UIÇëÇó½øÈë±à¼­×´Ì¬ÊÂ¼þ */
+            case EVENT_SUBTYPE_UI_EDIT_ENTER_REQUEST:
+                /* ²»ÔÊÐíÔËÐÐÊ±±à¼­ */
+                if (false == State_IsRunning())
                 {
-                    /* ¿ªÆô½ø¶ÈÌõ¿ìËÙ»ØÍË¶¯»­ */
-                    anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_FAST_REWIND);
-                }
-            }
-            /* ±à¼­Ä£Ê½ */
-            else
-            {
-                /* µ±Ç°¾Û½¹¶ÔÏóÎªSpinbox */
-                if (true == lv_obj_check_type(obj, &lv_spinbox_class))
-                {
-                    /* ÕâÀï´ú±í³¤°´µ÷ÕûÊ±¼äºóËÉ¿ª£¬ÐèÒªÖØÖÃ²½³¤ */
-                    if (0 != lv_spinbox_get_step(obj))
-                    {
-                        /* ¸´Ô­¹â±êÎ»ÖÃ */
-                        lv_spinbox_set_cursor_pos(obj, 0);
-                        /* ¸´Ô­³¤°´¼ä¸ô */
-                        lv_indev_set_long_press_repeat_time(indev_keypad, 100);
-                    }
-                }
-            }
-            break;
-
-        /* ENTER */
-        case KEY_TYPE_ENTER:
-            /* ±à¼­Ä£Ê½¸ü¸ÄÂß¼­ */
-
-            /* ²»ÔÊÐíÔËÐÐÊ±±à¼­ */
-            if (TRUE != State_GetRun())
-            {
-                /* ²»´¦ÓÚ±à¼­Ä£Ê½ */
-                if (false == State_GetEdit())
-                {
-                    /* ÊÇ·ñ³ÖÐø°´ÏÂ³¬¹ýÄ¿±êÊ±¼ä */
-                    if (MCU_PARAM_KEY_EDIT_ENTER_TIME <= Key_GetPressedTime())
-                    {
-                        /* ½øÈë±à¼­Ä£Ê½ */
-                        edit_mode_enter();
-                    }
-                    /* ÕýÔÚ³¤°´ */
-                    else
+                    /* ²»´¦ÓÚ±à¼­×´Ì¬ */
+                    if (false == State_IsEditing())
                     {
                         /* ¿ªÆô½ø¶ÈÌõ½øÈë¶¯»­ */
-                        anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_ENTER);
+                        anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_ENTER);
                     }
                 }
-            }
-            break;
+                break;
 
-        /* UP & DOWN */
-        case KEY_TYPE_UP:
-        case KEY_TYPE_DOWN:
-            /* ×ÔÊÊÓ¦²½½øÂß¼­ */
-
-            /* ±ØÐë´¦ÓÚ±à¼­Ä£Ê½ */
-            if (true == State_GetEdit())
-            {
-                /* µ±Ç°¾Û½¹¶ÔÏóÎªSpinbox */
-                if (true == lv_obj_check_type(obj, &lv_spinbox_class))
+            /* UIÈ¡Ïû½øÈë±à¼­×´Ì¬ÊÂ¼þ */
+            case EVENT_SUBTYPE_UI_EDIT_ENTER_CANCEL:
+                /* ²»ÔÊÐíÔËÐÐÊ±±à¼­ */
+                if (false == State_IsRunning())
                 {
-                    /* Ö»ÓÐ³ÖÐø°´×¡²ÅÔÊÐí½øÎ» */
-                    if (true == Key_IsPressing())
+                    /* ·Ç±à¼­×´Ì¬ */
+                    if (false == State_IsEditing())
                     {
-                        /* Ò»Ö±¸´Î»×Å¶¨Ê±Æ÷£¨ÉÁË¸£© */
-                        lv_timer_reset(timer_spinbox_blink);
+                        /* ¿ªÆô½ø¶ÈÌõ¿ìËÙ»ØÍË¶¯»­ */
+                        anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_FAST_REWIND);
+                    }
+                }
+                break;
 
-                        /* ³¤°´ÅÐ¶Ï */
-                        if (3000 <= Key_GetPressedTime())
+            /* UIÊ±¼ä²½³¤Ôö¼ÓÊÂ¼þ */
+            case EVENT_SUBTYPE_UI_TIME_STEP_INCREASE:
+                /* ±à¼­×´Ì¬ */
+                if (true == State_IsEditing())
+                {
+                    /* µ±Ç°¾Û½¹¶ÔÏóÎªSpinbox */
+                    if (true == lv_obj_check_type(pFocusedObj, &lv_spinbox_class))
+                    {
+                        /* ½øÎ» */
+                        lv_spinbox_step_prev(pFocusedObj);
+
+                        /* ¸ù¾Ý½øÎ»µ÷Õû³¤°´¼ä¸ôÊ±¼ä */
+                        /* Ê®Î»¿ì£¬°ÙÎ»Âý */
+                        if (10 == lv_spinbox_get_step(pFocusedObj))
                         {
-                            /* Çå¿Õ°´ÏÂµÄÊ±¼ä */
-                            Key_ClearPressedTime();
-
-                            /* ½øÎ» */
-                            lv_spinbox_step_prev(obj);
-
-                            /* ¸ù¾Ý½øÎ»µ÷Õû³¤°´¼ä¸ôÊ±¼ä */
-                            /* Ê®Î»¿ì£¬°ÙÎ»Âý */
-                            if (10 == lv_spinbox_get_step(obj))
-                            {
-                                lv_indev_set_long_press_repeat_time(indev_keypad, 300);
-                            }
-                            else
-                            {
-                                lv_indev_set_long_press_repeat_time(indev_keypad, 500);
-                            }
+                            lv_indev_set_long_press_repeat_time(indev_keypad, 300);
+                        }
+                        else
+                        {
+                            lv_indev_set_long_press_repeat_time(indev_keypad, 450);
                         }
                     }
                 }
-            }
+                break;
 
-            /* ¸´Î»¶¨Ê±Æ÷£¨±à¼­Ä£Ê½³¬Ê±ÍË³ö£© */
-            lv_timer_reset(timer_edit_auto_exit);
-            break;
+            /* UIÊ±¼ä²½³¤¸´Î»ÊÂ¼þ */
+            case EVENT_SUBTYPE_UI_TIME_STEP_RESET:
+                /* µ±Ç°¾Û½¹¶ÔÏóÎªSpinbox */
+                if (true == lv_obj_check_type(pFocusedObj, &lv_spinbox_class))
+                {
+                    /* ¸´Ô­¹â±êÎ»ÖÃ */
+                    lv_spinbox_set_cursor_pos(pFocusedObj, 0);
+                    /* ¸´Ô­³¤°´¼ä¸ô */
+                    lv_indev_set_long_press_repeat_time(indev_keypad, 100);
+                }
+                break;
+
+            /* UI¸üÐÂÔËÐÐ×´Ì¬ÊÂ¼þ */
+            case EVENT_SUBTYPE_UI_UPDATE_RUNNING:
+                /* ·Ç±à¼­×´Ì¬²ÅÔÊÐí²Ù×÷ */
+                if (false == State_IsEditing())
+                {
+                    /* ·ÀÖ¹³öÏÖÏÈ½ÓÊÕµ½ÔËÐÐÊÂ¼þ£¬ÔÙ´¥·¢ANIM_TYPE_BAR_ENTERÍê³É»Øµ÷ÖÐµÄ½øÈë±à¼­×´Ì¬ */
+                    if (ANIM_TYPE_NULL != anim_bar_edit_progress_obj.type)
+                    {
+                        /* Í£Ö¹µ±Ç°¶¯»­ */
+                        anim_stop(&anim_bar_edit_progress_obj);
+                    }
+
+                    /* Í¬²½ÔËÐÐ×´Ì¬ */
+                    State_SetRunning(!State_IsRunning());
+
+                    /* ¸ü¸ÄÑùÊ½ */
+                    if (true == State_IsRunning())
+                    {
+                        /* ÉèÖÃÎÄ±¾ */
+                        lv_label_set_text(guider_ui.screen_main.label_state, "RUN");
+                        /* ÉèÖÃ±³¾°ÑÕÉ« */
+                        lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, lv_color_hex(0x00FF00), LV_PART_MAIN);
+                    }
+                    else
+                    {
+                        /* ÉèÖÃÎÄ±¾ */
+                        lv_label_set_text(guider_ui.screen_main.label_state, "STOP");
+                        /* ÉèÖÃ±³¾°ÑÕÉ« */
+                        lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, lv_color_hex(0xFF0000), LV_PART_MAIN);
+                    }
+                }
+                break;
+        }
     }
-
-    run_state_ui_update();
 }
 
 /**
@@ -480,8 +467,8 @@ static void spinbox_event_cb(lv_event_t * e)
 
         /* °´¼üÊÂ¼þ */
         case LV_EVENT_KEY:
-            /* ·Ç±à¼­Ä£Ê½²»´¦Àí */
-            if (true == State_GetEdit())
+            /* ·Ç±à¼­×´Ì¬²»´¦Àí */
+            if (true == State_IsEditing())
             {
                 /* »ñÈ¡°´¼ü */
                 key = lv_indev_get_key(indev_keypad);
@@ -501,7 +488,7 @@ static void spinbox_event_cb(lv_event_t * e)
                         lv_timer_reset(timer_spinbox_blink);
 
                         /* ÖØÖÃ³¬Ê±×Ô¶¯ÍË³ö¶¯»­ */
-                        anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_AUTO_EXIT);
+                        anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_AUTO_EXIT);
                         break;
 
                     /* ENTER */
@@ -512,28 +499,20 @@ static void spinbox_event_cb(lv_event_t * e)
                         lv_indev_set_long_press_repeat_time(indev_keypad, 100);
 
                         /* ÖØÖÃ³¬Ê±×Ô¶¯ÍË³ö¶¯»­ */
-                        anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_AUTO_EXIT);
+                        anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_AUTO_EXIT);
 
                         /* ÇÐ»»µ½ÏÂÒ»¸ö¶ÔÏó */
                         lv_group_focus_next(group_main);
                         break;
                 }
-
-                /* ¸´Î»¶¨Ê±Æ÷£¨±à¼­Ä£Ê½³¬Ê±ÍË³ö£© */
-                lv_timer_reset(timer_edit_auto_exit);
             }
             break;
 
         /* »ñµÃ½¹µãÊÂ¼þ */
         case LV_EVENT_FOCUSED:
-            /* ·Ç±à¼­Ä£Ê½²»´¦Àí */
-            if (true == State_GetEdit())
+            /* ·Ç±à¼­×´Ì¬²»´¦Àí */
+            if (true == State_IsEditing())
             {
-                /* ¸´Ô­¹â±êÎ»ÖÃ */
-                lv_spinbox_set_cursor_pos(obj, 0);
-                /* ¸´Ô­³¤°´¼ä¸ô */
-                lv_indev_set_long_press_repeat_time(indev_keypad, 100);             /* ÕâÀïÊÇ·ÀÖ¹ÉÏ´Î²½½ø±»ÐÞ¸Ä */
-
                 /* ¸üÐÂ¶¨Ê±Æ÷£¨ÉÁË¸£©µÄÓÃ»§Êý¾Ý */
                 lv_timer_set_user_data(timer_spinbox_blink, obj);
                 /* »Ö¸´¶¨Ê±Æ÷£¨ÉÁË¸£© */
@@ -617,8 +596,8 @@ static void roller_event_cb(lv_event_t * e)
 
         /* °´¼üÊÂ¼þ */
         case LV_EVENT_KEY:
-            /* ·Ç±à¼­Ä£Ê½²»´¦Àí */
-            if (true == State_GetEdit())
+            /* ·Ç±à¼­×´Ì¬²»´¦Àí */
+            if (true == State_IsEditing())
             {
                 /* »ñÈ¡°´¼ü */
                 key = lv_indev_get_key(indev_keypad);
@@ -638,7 +617,7 @@ static void roller_event_cb(lv_event_t * e)
                         lv_timer_reset(timer_roller_blink);
 
                         /* ÖØÖÃ³¬Ê±×Ô¶¯ÍË³ö¶¯»­ */
-                        anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_AUTO_EXIT);
+                        anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_AUTO_EXIT);
                         break;
 
                         /* ENTER */
@@ -647,31 +626,25 @@ static void roller_event_cb(lv_event_t * e)
                         if ((lv_group_get_obj_by_index(group_main, (lv_group_get_obj_count(group_main) - 1))) == obj)
                         {
                             /* ÕâÀï²»ÖØÖÃµÄÔ­ÒòÊÇÒÑ¾­È«²¿±à¼­Íê±Ï£¬ÐèÒª½ø¶ÈÌõ¿ìËÙ»ØÍË */
-                            // anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_AUTO_EXIT);
-
-                            /* ËùÓÐ¶ÔÏóÉèÖÃÍê±Ï£¬ÊÖ¶¯ÍË³ö±à¼­Ä£Ê½ */
-                            edit_mode_exit(false);
+                            anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_MANUAL_EXIT);
                         }
                         else
                         {
                             /* ÖØÖÃ³¬Ê±×Ô¶¯ÍË³ö¶¯»­ */
-                            anim_start(&anim_bar_edit_progress, ANIM_TYPE_BAR_AUTO_EXIT);
+                            anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_AUTO_EXIT);
 
                             /* ÇÐ»»µ½ÏÂÒ»¸ö¶ÔÏó */
                             lv_group_focus_next(group_main);
                         }
                         break;
                 }
-
-                /* ¸´Î»¶¨Ê±Æ÷£¨±à¼­Ä£Ê½³¬Ê±ÍË³ö£© */
-                lv_timer_reset(timer_edit_auto_exit);
             }
             break;
 
         /* »ñµÃ½¹µãÊÂ¼þ */
         case LV_EVENT_FOCUSED:
-            /* ·Ç±à¼­Ä£Ê½²»´¦Àí */
-            if (true == State_GetEdit())
+            /* ·Ç±à¼­×´Ì¬²»´¦Àí */
+            if (true == State_IsEditing())
             {
                 /* ¸üÐÂ¶¨Ê±Æ÷£¨ÉÁË¸£©µÄÓÃ»§Êý¾Ý */
                 lv_timer_set_user_data(timer_roller_blink, obj);
@@ -702,26 +675,22 @@ void custom_init(gg_ui_t *ui)
     PARAM_OBJECT *pParamObj = Param_GetObj();
 
     /* ´´½¨±äÁ¿ */
-    group_main           = lv_group_create();
-    timer_loop           = lv_timer_create(loop_timer_cb,           20, NULL);
-    timer_spinbox_blink  = lv_timer_create(spinbox_timer_cb,        MCU_PARAM_UI_SPINBOX_BLINK_TIME,   NULL);
-    timer_roller_blink   = lv_timer_create(roller_timer_cb,         MCU_PARAM_UI_ROLLER_BLINK_TIME,    NULL);
-    timer_edit_auto_exit = lv_timer_create(edit_auto_exit_timer_cb, MCU_PARAM_KEY_EDIT_AUTO_EXIT_TIME, NULL);
+    group_main          = lv_group_create();
+    timer_spinbox_blink = lv_timer_create(spinbox_timer_cb, MCU_PARAM_UI_SPINBOX_BLINK_PERIOD_MS, NULL);
+    timer_roller_blink  = lv_timer_create(roller_timer_cb,  MCU_PARAM_UI_ROLLER_BLINK_PERIOD_MS,  NULL);
 
-    if ((NULL == ui                  )
-     || (NULL == group_main          )
-     || (NULL == timer_loop          )
-     || (NULL == timer_spinbox_blink )
-     || (NULL == timer_roller_blink  )
-     || (NULL == timer_edit_auto_exit))
+    if ((NULL == ui                 )
+     || (NULL == group_main         )
+     || (NULL == timer_spinbox_blink)
+     || (NULL == timer_roller_blink ))
     {
-        return;
+        PRT(PRT_ERR, "[ERROR][UI Init Fail!][%s %d]", __FUNCTION__, __LINE__);
+        while(1);
     }
 
     /* ÔÝÍ£¶¨Ê±Æ÷ */
     lv_timer_pause(timer_spinbox_blink);
     lv_timer_pause(timer_roller_blink);
-    lv_timer_pause(timer_edit_auto_exit);
 
     /* ½«×é°ó¶¨µ½ÊäÈëÉè±¸ */
     lv_indev_set_group(indev_keypad, group_main);
@@ -733,23 +702,23 @@ void custom_init(gg_ui_t *ui)
     lv_group_add_obj(group_main, guider_ui.screen_main.roller_time_off_unit);
 
     /* Spinbox */
-    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_on,      spinbox_event_cb, LV_EVENT_KEY,           guider_ui.screen_main.spinbox_time_on);
-    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_on,      spinbox_event_cb, LV_EVENT_FOCUSED,       guider_ui.screen_main.spinbox_time_on);
-    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_on,      spinbox_event_cb, LV_EVENT_DEFOCUSED,     guider_ui.screen_main.spinbox_time_on);
-    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_off,     spinbox_event_cb, LV_EVENT_KEY,           guider_ui.screen_main.spinbox_time_off);
-    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_off,     spinbox_event_cb, LV_EVENT_FOCUSED,       guider_ui.screen_main.spinbox_time_off);
-    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_off,     spinbox_event_cb, LV_EVENT_DEFOCUSED,     guider_ui.screen_main.spinbox_time_off);
+    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_on,      spinbox_event_cb,   LV_EVENT_KEY,           guider_ui.screen_main.spinbox_time_on);
+    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_on,      spinbox_event_cb,   LV_EVENT_FOCUSED,       guider_ui.screen_main.spinbox_time_on);
+    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_on,      spinbox_event_cb,   LV_EVENT_DEFOCUSED,     guider_ui.screen_main.spinbox_time_on);
+    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_off,     spinbox_event_cb,   LV_EVENT_KEY,           guider_ui.screen_main.spinbox_time_off);
+    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_off,     spinbox_event_cb,   LV_EVENT_FOCUSED,       guider_ui.screen_main.spinbox_time_off);
+    lv_obj_add_event_cb(guider_ui.screen_main.spinbox_time_off,     spinbox_event_cb,   LV_EVENT_DEFOCUSED,     guider_ui.screen_main.spinbox_time_off);
     /* Roller */
-    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_on_unit,  roller_event_cb,  LV_EVENT_KEY,           guider_ui.screen_main.roller_time_on_unit);
-    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_on_unit,  roller_event_cb,  LV_EVENT_FOCUSED,       guider_ui.screen_main.roller_time_on_unit);
-    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_on_unit,  roller_event_cb,  LV_EVENT_DEFOCUSED,     guider_ui.screen_main.roller_time_on_unit);
-    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_off_unit, roller_event_cb,  LV_EVENT_KEY,           guider_ui.screen_main.roller_time_off_unit);
-    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_off_unit, roller_event_cb,  LV_EVENT_FOCUSED,       guider_ui.screen_main.roller_time_off_unit);
-    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_off_unit, roller_event_cb,  LV_EVENT_DEFOCUSED,     guider_ui.screen_main.roller_time_off_unit);
+    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_on_unit,  roller_event_cb,    LV_EVENT_KEY,           guider_ui.screen_main.roller_time_on_unit);
+    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_on_unit,  roller_event_cb,    LV_EVENT_FOCUSED,       guider_ui.screen_main.roller_time_on_unit);
+    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_on_unit,  roller_event_cb,    LV_EVENT_DEFOCUSED,     guider_ui.screen_main.roller_time_on_unit);
+    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_off_unit, roller_event_cb,    LV_EVENT_KEY,           guider_ui.screen_main.roller_time_off_unit);
+    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_off_unit, roller_event_cb,    LV_EVENT_FOCUSED,       guider_ui.screen_main.roller_time_off_unit);
+    lv_obj_add_event_cb(guider_ui.screen_main.roller_time_off_unit, roller_event_cb,    LV_EVENT_DEFOCUSED,     guider_ui.screen_main.roller_time_off_unit);
 
     /* ¸üÐÂ²ÎÊý */
-    lv_spinbox_set_value  (guider_ui.screen_main.spinbox_time_on,      pParamObj->relayOnObj.time);
-    lv_spinbox_set_value  (guider_ui.screen_main.spinbox_time_off,     pParamObj->relayOffObj.time);
-    lv_roller_set_selected(guider_ui.screen_main.roller_time_on_unit,  pParamObj->relayOnObj.unit,  LV_ANIM_OFF);
-    lv_roller_set_selected(guider_ui.screen_main.roller_time_off_unit, pParamObj->relayOffObj.unit, LV_ANIM_OFF);
+    lv_spinbox_set_value  (guider_ui.screen_main.spinbox_time_on,       pParamObj->relayCloseObj.time);
+    lv_spinbox_set_value  (guider_ui.screen_main.spinbox_time_off,      pParamObj->relayOpenObj.time);
+    lv_roller_set_selected(guider_ui.screen_main.roller_time_on_unit,   pParamObj->relayCloseObj.unit,  LV_ANIM_OFF);
+    lv_roller_set_selected(guider_ui.screen_main.roller_time_off_unit,  pParamObj->relayOpenObj.unit,   LV_ANIM_OFF);
 }

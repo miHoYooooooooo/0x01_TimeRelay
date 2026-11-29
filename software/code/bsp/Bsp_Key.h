@@ -17,40 +17,63 @@
 /****************************************************
                         宏定义
 *****************************************************/
-#define     BSP_KEY_UP_PIN              (15U)
-#define     BSP_KEY_DOWN_PIN            (16U)
-#define     BSP_KEY_ENTER_PIN           (17U)
-#define     BSP_KEY_RUN_PIN             (18U)
+#define     BSP_KEY_UP_PIN                  (15U)
+#define     BSP_KEY_DOWN_PIN                (16U)
+#define     BSP_KEY_ENTER_PIN               (17U)
+#define     BSP_KEY_RUN_PIN                 (18U)
+
+#define     BSP_KEY_PRESS_GPIO_LEVEL        (FALSE)         /* 按键按下时GPIO的电平 */
+#define     BSP_KEY_RELEASE_GPIO_LEVEL      ( TRUE)         /* 按键松开时GPIO的电平 */
+
+#define     BSP_KEY_SCAN_PERIOD_MS          (    5)         /* 扫描周期 */
+#define     BSP_KEY_FILTER_SAMPLE_COUNT     (  10U)         /* 滤波采样次数 */
+
+#define     BSP_KEY_CLICK_TIME_MS           (  250U)      /* 按键单击时间 */
+#define     BSP_KEY_LONG_PRESS_TIME_MS      ( 2000U)      /* 按键长按时间 */
 
 /****************************************************
                       结构体定义
 *****************************************************/
-/* 按键类型枚举 */
-typedef enum _KEY_TYPE_
+/* 按键ID枚举 */
+typedef enum _KEY_ID_
 {
-    KEY_TYPE_NULL   = 0,
+    KEY_ID_UP = 0,
+    KEY_ID_DOWN,
+    KEY_ID_ENTER,
+    KEY_ID_RUN,
 
-    KEY_TYPE_UP     = 1,
-    KEY_TYPE_DOWN   = 2,
-    KEY_TYPE_ENTER  = 3,
-    KEY_TYPE_RUN    = 4,
+    KEY_ID_MAX,
+    KEY_ID_NULL = 0xFF
+} KEY_ID;
 
-    KEY_TYPE_MAX_   = 0xFFFFFFFF
-} KEY_TYPE;
+/* 按键状态联合体 */
+typedef union _KEY_STATE_
+{
+    UINT8 state;
+
+    struct
+    {
+        UINT8 pressed           : 1;    /* 按下状态 */
+        UINT8 released          : 1;    /* 松开状态 */
+        UINT8 clicked           : 1;    /* 单击状态 */
+        UINT8 longPressed       : 1;    /* 长按状态 */
+        UINT8 longPressedRepeat : 1;    /* 重复长按状态 */
+        UINT8 res               : 3;
+    } bit;
+} KEY_STATE;
 
 /* 按键结构体 */
 typedef struct _KEY_OBJECT_
 {
-    UINT32   lastTick;              /* 时间戳 */
-    KEY_TYPE lastType;              /* 类型   */
+    UINT32 pressedTick;             /* 按下时的时间戳 */
+    UINT32 releasedTick;            /* 松开时的时间戳 */
+    UINT32 repeatTick;              /* 重复时的时间戳 */
 
-    KEY_TYPE pressingType;          /* 按住的类型 */
-    BOOL     bPassing;              /* 是否正在按住 */
 
-    UINT32   pressedTick;           /* 按下的时间 */
-    KEY_TYPE pressedType;           /* 按下的类型 */
+    INT16       filterCnt;          /* 滤波次数 */
+    KEY_STATE   state;              /* 当前状态 */
+    KEY_STATE   statePending;       /* 等待处理的状态 */
 } KEY_OBJECT;
-
 
 /****************************************************
                        全局变量
@@ -60,68 +83,28 @@ typedef struct _KEY_OBJECT_
                        函数声明
 *****************************************************/
 /**
-  * @brief 按键按下
-  * @param[in]   type   按键类型
+  * @brief 按键轮询
+  * @param[in]   void
   * @param[out]  void
   * @return void
 */
-void Key_Press(KEY_TYPE type);
+void Key_Loop(void);
 
 /**
-  * @brief 按键释放
-  * @param[in]   type   按键类型
-  * @param[out]  void
-  * @return void
-*/
-void Key_Release(KEY_TYPE type);
-
-/**
-  * @brief 立刻获取按键类型
+  * @brief 获取首个处于按下状态的按键ID
   * @param[in]   void
   * @param[out]  void
   * @return 按键类型
 */
-KEY_TYPE Key_GetTypeImmediately(void);
+KEY_ID Key_GetFirstPressedID(void);
 
 /**
-  * @brief 获取按键类型
+  * @brief 获取按键是否按下
   * @param[in]   void
   * @param[out]  void
-  * @return 按键类型
+  * @return 是否按下
 */
-KEY_TYPE Key_GetType(void);
-
-/**
-  * @brief 清空按键类型
-  * @param[in]   void
-  * @param[out]  void
-  * @return void
-*/
-void Key_ClearType(void);
-
-/**
-  * @brief 获取按下的持续时间
-  * @param[in]   void
-  * @param[out]  void
-  * @return 时间
-*/
-UINT32 Key_GetPressedTime(void);
-
-/**
-  * @brief 清空按下的持续时间
-  * @param[in]   void
-  * @param[out]  void
-  * @return void
-*/
-void Key_ClearPressedTime(void);
-
-/**
-  * @brief 获取是否正在按住
-  * @param[in]   void
-  * @param[out]  void
-  * @return void
-*/
-BOOL Key_IsPressing(void);
+BOOL Key_IsPressed(KEY_ID id);
 
 /**
  * @brief Key初始化
@@ -134,6 +117,5 @@ void Key_Init(void);
 /****************************************************
                        函数定义
 *****************************************************/
-
 
 #endif

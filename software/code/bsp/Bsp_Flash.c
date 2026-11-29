@@ -64,29 +64,32 @@ static void call_flash_range_program(void *param)
   * @attention   addr必须4096-Byte对齐，len必须是4096的倍数
   * @return 执行结果
 */
-INT32 Flash_Erase(UINT32 addr, UINT32 len)
+ERROR Flash_Erase(UINT32 addr, UINT32 len)
 {
     FLASH_PARAM param = {0};
 
     /* 校验地址 */
     if (0 != (addr % FLASH_SECTOR_SIZE))
     {
-        return ERROR;
+        return ERROR_INVALID_ARG;
     }
 
     /* 校验长度 */
     if (0 != (len % FLASH_SECTOR_SIZE))
     {
-        return ERROR;
+        return ERROR_INVALID_ARG;
     }
 
     param.addr  = addr;
     param.pData = NULL;
     param.len   = len;
 
-    flash_safe_execute(call_flash_range_erase, (void *)&param, UINT32_MAX);
+    if (PICO_OK != flash_safe_execute(call_flash_range_erase, (void *)&param, UINT32_MAX))
+    {
+        return ERROR_GENERIC;
+    }
 
-    return OK;
+    return ERROR_OK;
 }
 
 /**
@@ -98,20 +101,20 @@ INT32 Flash_Erase(UINT32 addr, UINT32 len)
   * @attention   addr必须256-Byte对齐
   * @return 执行结果
 */
-INT32 Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len)
+ERROR Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len)
 {
     FLASH_PARAM param = {0};
 
     if ((NULL == pData)
      || (   0 == len  ))
     {
-        return ERROR;
+        return ERROR_INVALID_ARG;
     }
 
     /* 校验地址 */
     if (0 != (addr % FLASH_PAGE_SIZE))
     {
-        return ERROR;
+        return ERROR_INVALID_ARG;
     }
 
     param.addr  = addr;
@@ -119,9 +122,12 @@ INT32 Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len)
     param.len   = len;
 
     /* 写入Flash */
-    flash_safe_execute(call_flash_range_program, (void *)&param, UINT32_MAX);
+    if (PICO_OK != flash_safe_execute(call_flash_range_program, (void *)&param, UINT32_MAX))
+    {
+        return ERROR_GENERIC;
+    }
 
-    return OK;
+    return ERROR_OK;
 }
 
 /**
@@ -131,16 +137,16 @@ INT32 Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len)
   * @param[out]  pData  数据
   * @return 执行结果
 */
-INT32 Flash_Read(UINT32 addr, UINT8 *pData, UINT32 len)
+ERROR Flash_Read(UINT32 addr, UINT8 *pData, UINT32 len)
 {
     if ((XIP_NOALLOC_BASE <= addr )
      || (            NULL == pData)
      || (               0 == len  ))
     {
-        return ERROR;
+        return ERROR_INVALID_ARG;
     }
 
     memcpy(pData, (void *)(XIP_BASE + addr), len);
 
-    return OK;
+    return ERROR_OK;
 }

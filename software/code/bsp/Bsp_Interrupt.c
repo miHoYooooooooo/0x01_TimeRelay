@@ -92,57 +92,7 @@ void Irq_DmaHandler(void)
  */
 void Irq_GpioHandler(uint gpio, uint32_t events)
 {
-    BOOL     bRise = TRUE;
-    KEY_TYPE type  = KEY_TYPE_NULL;
 
-    /* 二次判断 */
-    if (GPIO_IRQ_EDGE_RISE == events)
-    {
-        if (true != gpio_get(gpio))
-        {
-            return;
-        }
-    }
-    else if (GPIO_IRQ_EDGE_FALL == events)
-    {
-        if (false != gpio_get(gpio))
-        {
-            return;
-        }
-    }
-
-    /* 获取类型 */
-    switch (gpio)
-    {
-        default:
-            break;
-
-        case BSP_KEY_UP_PIN:
-            type = KEY_TYPE_UP;
-            break;
-
-        case BSP_KEY_DOWN_PIN:
-            type = KEY_TYPE_DOWN;
-            break;
-
-        case BSP_KEY_ENTER_PIN:
-            type = KEY_TYPE_ENTER;
-            break;
-
-        case BSP_KEY_RUN_PIN:
-            type = KEY_TYPE_RUN;
-            break;
-    }
-
-    /* 获取动作 */
-    if (GPIO_IRQ_EDGE_RISE == events)
-    {
-        Key_Release(type);
-    }
-    else if (GPIO_IRQ_EDGE_FALL == events)
-    {
-        Key_Press(type);
-    }
 }
 
 /**

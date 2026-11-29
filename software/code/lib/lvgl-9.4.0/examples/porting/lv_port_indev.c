@@ -300,8 +300,7 @@ static void mouse_get_xy(int32_t * x, int32_t * y)
 /*Initialize your keypad*/
 static void keypad_init(void)
 {
-    /* Key初始化 */
-    Key_Init();
+    ;
 }
 
 /*Will be called by the library to read the keypad*/
@@ -313,46 +312,21 @@ static void keypad_read(lv_indev_t * indev_drv, lv_indev_data_t * data)
     // mouse_get_xy(&data->point.x, &data->point.y);
 
     /*Get whether the a key is pressed and save the pressed key*/
-    KEY_TYPE act_key = Key_GetTypeImmediately();    //keypad_get_key();
-    if(act_key != KEY_TYPE_NULL) {
+    uint32_t act_key = keypad_get_key();
+    if(act_key != 0) {
         data->state = LV_INDEV_STATE_PRESSED;
 
-        /* 非编辑模式 */
-        if (false == State_GetEdit())
-        {
-            /* 非编辑模式下只允许ENTER */
-            if (KEY_TYPE_ENTER == act_key)
-            {
+        /*Translate the keys to LVGL control characters according to your key definitions*/
+        switch(act_key) {
+            case 1:
+                act_key = LV_KEY_UP;
+                break;
+            case 2:
+                act_key = LV_KEY_DOWN;
+                break;
+            case 3:
                 act_key = LV_KEY_ENTER;
-            }
-        }
-        /* 编辑模式 */
-        else
-        {
-            /*Translate the keys to LVGL control characters according to your key definitions*/
-            switch(act_key) {
-                // case 1:
-                //     act_key = LV_KEY_NEXT;
-                //     break;
-                // case 2:
-                //     act_key = LV_KEY_PREV;
-                //     break;
-                case KEY_TYPE_UP:
-                    act_key = LV_KEY_UP;
-                    break;
-                case KEY_TYPE_DOWN:
-                    act_key = LV_KEY_DOWN;
-                    break;
-                // case 5:
-                //     act_key = LV_KEY_LEFT;
-                //     break;
-                // case 6:
-                //     act_key = LV_KEY_RIGHT;
-                //     break;
-                case KEY_TYPE_ENTER:
-                    act_key = LV_KEY_ENTER;
-                    break;
-            }
+                break;
         }
 
         last_key = act_key;
@@ -365,10 +339,42 @@ static void keypad_read(lv_indev_t * indev_drv, lv_indev_data_t * data)
 }
 
 /*Get the currently being pressed key.  0 if no key is pressed*/
-// static uint32_t keypad_get_key(void)
-// {
+static uint32_t keypad_get_key(void)
+{
+    KEY_ID id = Key_GetFirstPressedID();
 
-// }
+    /* 非编辑状态 */
+    if (false == State_IsEditing())
+    {
+        /* 只允许ENTER */
+        switch (id)
+        {
+            default:
+                return 0;
+
+            case KEY_ID_ENTER:
+                return 3;
+        }
+    }
+    /* 编辑状态 */
+    else
+    {
+        switch (id)
+        {
+            default:
+                return 0;
+
+            case KEY_ID_UP:
+                return 1;
+
+            case KEY_ID_DOWN:
+                return 2;
+
+            case KEY_ID_ENTER:
+                return 3;
+        }
+    }
+}
 #endif
 
 /*------------------
