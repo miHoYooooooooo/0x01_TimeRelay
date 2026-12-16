@@ -38,7 +38,7 @@
 #endif
 
 #ifndef DIFF
-    #define DIFF(_BEGIN_, _END_)        ((_BEGIN_ > _END_) ? (0xFFFFFFFF - _BEGIN_ + _END_ + 1) : (_END_ - _BEGIN_))
+    #define DIFF(_BEGIN_, _END_)        ((UINT32)(_END_) - (UINT32)(_BEGIN_))
 #endif
 
 /****************************************************

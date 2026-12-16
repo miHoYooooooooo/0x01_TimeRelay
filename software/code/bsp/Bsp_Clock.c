@@ -51,14 +51,14 @@ void Clock_PrintFreq(void)
     UINT32 f_clk_rtc  = frequency_count_khz(CLOCKS_FC0_SRC_VALUE_CLK_RTC);
 
     PRT(PRT_INFO, " ------------------------ \r\n");
-    PRT(PRT_INFO, "| pll_sys  = %7lu KHz | \r\n", f_pll_sys);
-    PRT(PRT_INFO, "| pll_usb  = %7lu KHz | \r\n", f_pll_usb);
-    PRT(PRT_INFO, "| rosc     = %7lu KHz | \r\n", f_rosc);
-    PRT(PRT_INFO, "| clk_sys  = %7lu KHz | \r\n", f_clk_sys);
-    PRT(PRT_INFO, "| clk_peri = %7lu KHz | \r\n", f_clk_peri);
-    PRT(PRT_INFO, "| clk_usb  = %7lu KHz | \r\n", f_clk_usb);
-    PRT(PRT_INFO, "| clk_adc  = %7lu KHz | \r\n", f_clk_adc);
-    PRT(PRT_INFO, "| clk_rtc  = %7lu KHz | \r\n", f_clk_rtc);
+    PRT(PRT_INFO, "| pll_sys  = %7u KHz | \r\n", f_pll_sys);
+    PRT(PRT_INFO, "| pll_usb  = %7u KHz | \r\n", f_pll_usb);
+    PRT(PRT_INFO, "| rosc     = %7u KHz | \r\n", f_rosc);
+    PRT(PRT_INFO, "| clk_sys  = %7u KHz | \r\n", f_clk_sys);
+    PRT(PRT_INFO, "| clk_peri = %7u KHz | \r\n", f_clk_peri);
+    PRT(PRT_INFO, "| clk_usb  = %7u KHz | \r\n", f_clk_usb);
+    PRT(PRT_INFO, "| clk_adc  = %7u KHz | \r\n", f_clk_adc);
+    PRT(PRT_INFO, "| clk_rtc  = %7u KHz | \r\n", f_clk_rtc);
     PRT(PRT_INFO, " ------------------------ \r\n");
 }
 

@@ -17,19 +17,20 @@
 /****************************************************
                         宏定义
 *****************************************************/
-#define     BSP_KEY_UP_PIN                  (15U)
-#define     BSP_KEY_DOWN_PIN                (16U)
-#define     BSP_KEY_ENTER_PIN               (17U)
-#define     BSP_KEY_RUN_PIN                 (18U)
+#define     BSP_KEY_UP_PIN                      (15U)
+#define     BSP_KEY_DOWN_PIN                    (16U)
+#define     BSP_KEY_ENTER_PIN                   (17U)
+#define     BSP_KEY_RUN_PIN                     (18U)
 
-#define     BSP_KEY_PRESS_GPIO_LEVEL        (FALSE)         /* 按键按下时GPIO的电平 */
-#define     BSP_KEY_RELEASE_GPIO_LEVEL      ( TRUE)         /* 按键松开时GPIO的电平 */
+#define     BSP_KEY_PRESS_GPIO_LEVEL            (FALSE)         /* 按键按下时GPIO的电平 */
+#define     BSP_KEY_RELEASE_GPIO_LEVEL          ( TRUE)         /* 按键松开时GPIO的电平 */
 
-#define     BSP_KEY_SCAN_PERIOD_MS          (    5)         /* 扫描周期 */
-#define     BSP_KEY_FILTER_SAMPLE_COUNT     (  10U)         /* 滤波采样次数 */
+#define     BSP_KEY_SCAN_PERIOD_MS              (    5)         /* 扫描周期 */
+#define     BSP_KEY_FILTER_SAMPLE_COUNT         (  10U)         /* 滤波采样次数 */
 
-#define     BSP_KEY_CLICK_TIME_MS           (  250U)      /* 按键单击时间 */
-#define     BSP_KEY_LONG_PRESS_TIME_MS      ( 2000U)      /* 按键长按时间 */
+#define     BSP_KEY_CLICK_TIME_MS               (  250U)        /* 按键单击时间 */
+#define     BSP_KEY_LONG_PRESS_TIME_MS          ( 2000U)        /* 按键长按时间 */
+#define     BSP_KEY_LONG_PRESS_REPEAT_TIME_MS   ( 2000U)        /* 按键触发长按时间 */
 
 /****************************************************
                       结构体定义
@@ -110,9 +111,9 @@ BOOL Key_IsPressed(KEY_ID id);
  * @brief Key初始化
  * @param[in]   void
  * @param[out]  void
- * @return void
+ * @return 执行结果
  */
-void Key_Init(void);
+ERROR Key_Init(void);
 
 /****************************************************
                        函数定义

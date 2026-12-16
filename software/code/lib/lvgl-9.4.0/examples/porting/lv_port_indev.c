@@ -79,14 +79,13 @@ lv_indev_t * indev_keypad;
 
 #if LV_INDEV_USE_ENCODER
 lv_indev_t * indev_encoder;
+static int32_t encoder_diff;
+static lv_indev_state_t encoder_state;
 #endif
 
 #if LV_INDEV_USE_BUTTON
 lv_indev_t * indev_button;
 #endif
-
-static int32_t encoder_diff;
-static lv_indev_state_t encoder_state;
 
 /**********************
  *      MACROS

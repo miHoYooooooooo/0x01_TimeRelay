@@ -30,8 +30,7 @@
 #define     MCU_PARAM_RELAY_OPEN_UNIT_DEFAULT       (RELAY_UNIT_S)
 
 /* UI  - 闪烁周期 */
-#define     MCU_PARAM_UI_SPINBOX_BLINK_PERIOD_MS    (  500U)                        /* Spinbox闪烁周期 */
-#define     MCU_PARAM_UI_ROLLER_BLINK_PERIOD_MS     (  500U)                        /* Roller 闪烁周期 */
+#define     MCU_PARAM_UI_FOCUSED_BLINK_PERIOD_MS    (  500U)                        /* UI聚焦时的闪烁周期 */
 /* 按键 - 编辑状态 */
 #define     MCU_PARAM_KEY_EDIT_ENTER_TIME           (BSP_KEY_LONG_PRESS_TIME_MS)    /* 编辑状态进入时间 */
 #define     MCU_PARAM_KEY_EDIT_AUTO_EXIT_TIME       (10000U)                        /* 自动退出时间 */
@@ -68,17 +67,24 @@ PARAM_OBJECT *Param_GetObj(void);
   * @brief 更新参数
   * @param[in]   void
   * @param[out]  void
-  * @return void
+  * @return 执行结果
 */
-void Param_Update(void);
+ERROR Param_Update(void);
 
 /**
-  * @brief 参数初始化
+  * @brief 参数恢复备份
   * @param[in]   void
   * @param[out]  void
   * @return void
 */
-void Param_Init(void);
+void Param_Recover(void);
+/**
+  * @brief 参数初始化
+  * @param[in]   void
+  * @param[out]  void
+  * @return 执行结果
+*/
+ERROR Param_Init(void);
 
 /****************************************************
                        函数定义

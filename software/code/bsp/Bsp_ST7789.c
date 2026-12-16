@@ -203,6 +203,9 @@ void ST7789_SetAddress(UINT16 xStart, UINT16 yStart, UINT16 xEnd, UINT16 yEnd)
         yEnd = BSP_DISPLAY_Y_WIDTH - 1;
     }
 
+    /* 确保总线空闲 */
+    while (TRUE == spi_is_busy(BSP_ST7789_HANDLER));
+
     /* 设置X */
     st7789_write_cmd(0x2A);
     st7789_write_data_byte(xStart >> 8);
@@ -269,21 +272,26 @@ void ST7789_Reset(void)
  */
 void ST7789_Clear(UINT16 color)
 {
-    UINT32 cnt   = 0;
+    UINT16 idx = 0;
+    UINT16 buff[BSP_DISPLAY_X_WIDTH] = {0};
 
-    /* 等待上次传输完成 */
-    while(0 != dma_channel_hw_addr(dmaChan)->transfer_count);
+    /* 转换颜色字节序 */
+    color = (UINT16)((color << 8) | (color >> 8));
 
-    /* 设为全屏 */
-    ST7789_SetAddress(0, 0, BSP_DISPLAY_X_WIDTH, BSP_DISPLAY_Y_WIDTH);
-
-    for (cnt = 0; cnt < (BSP_DISPLAY_X_WIDTH * BSP_DISPLAY_Y_WIDTH); ++cnt)
+    for (idx = 0; idx < BSP_DISPLAY_X_WIDTH; ++idx)
     {
-        spi_write_blocking(BSP_ST7789_HANDLER, (UINT8 *)&color, 2);
+        buff[idx] = color;
     }
 
-    /* 等待完成 */
-    DelayMs(50);
+    /* 全屏 */
+    ST7789_SetAddress(0, 0, BSP_DISPLAY_X_WIDTH, BSP_DISPLAY_Y_WIDTH);
+
+    /* 逐行发送 */
+    for (idx = 0; idx < BSP_DISPLAY_Y_WIDTH; ++idx)
+    {
+        /* 发送数据 */
+        spi_write_blocking(BSP_ST7789_HANDLER, (UINT8 *)&buff, sizeof(buff));
+    }
 }
 
 /**

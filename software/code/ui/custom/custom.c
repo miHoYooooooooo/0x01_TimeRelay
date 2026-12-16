@@ -70,8 +70,7 @@ extern lv_indev_t *indev_keypad;
 /* 组 */
 static lv_group_t *group_main                   = NULL;
 /* 定时器 */
-static lv_timer_t *timer_spinbox_blink          = NULL;             /* Spinbox文字闪烁 */
-static lv_timer_t *timer_roller_blink           = NULL;             /* Roller 文字闪烁 */
+static lv_timer_t *timer_focused_blink          = NULL;             /* 聚焦时闪烁 */
 /* 动画 */
 static ANIM_OBJECT anim_bar_edit_progress_obj   = {0};              /* 编辑状态进度条动画 */
 
@@ -121,7 +120,17 @@ static void edit_mode_exit(void)
     pParamObj->relayOpenObj.unit    = (RELAY_UNIT)lv_roller_get_selected(guider_ui.screen_main.roller_time_off_unit);
 
     /* 更新参数 */
-    Param_Update();
+    if (ERROR_OK != Param_Update())
+    {
+        PRT(PRT_ERR, "[ERROR][UI New Param Update Fail! Recover Param!][%s %d] \r\n", __FUNCTION__, __LINE__);
+
+        /* 恢复参数 */
+        Param_Recover();
+        lv_spinbox_set_value  (guider_ui.screen_main.spinbox_time_on,  pParamObj->relayCloseObj.time);
+        lv_spinbox_set_value  (guider_ui.screen_main.spinbox_time_off, pParamObj->relayOpenObj.time );
+        lv_roller_set_selected(guider_ui.screen_main.roller_time_on_unit,  (uint32_t)pParamObj->relayCloseObj.unit, false);
+        lv_roller_set_selected(guider_ui.screen_main.roller_time_off_unit, (uint32_t)pParamObj->relayOpenObj.unit,  false);
+    }
 }
 
 /**
@@ -287,127 +296,133 @@ static void anim_stop(ANIM_OBJECT *anim_obj)
 */
 void ui_event_loop(void)
 {
-    lv_obj_t *pFocusedObj = lv_group_get_focused(group_main);       /* 当前聚焦对象 */
+    lv_obj_t *pFocusedObj = NULL;
     EVENT_OBJECT eventObj = {EVENT_TYPE_NULL};
 
-    if (true == Event_Get(EVENT_TARGET_UI, &eventObj))
+    if (false == Event_Get(EVENT_TARGET_UI, &eventObj))
     {
-        switch (eventObj.subType)
-        {
-            default:
-                break;
+        return;
+    }
 
-            /* UI请求进入编辑状态事件 */
-            case EVENT_SUBTYPE_UI_EDIT_ENTER_REQUEST:
-                /* 不允许运行时编辑 */
-                if (false == State_IsRunning())
+    /* 获取当前聚焦对象 */
+    pFocusedObj = lv_group_get_focused(group_main);
+
+    switch (eventObj.subType)
+    {
+        default:
+            break;
+
+        /* UI请求进入编辑状态事件 */
+        case EVENT_SUBTYPE_UI_EDIT_ENTER_REQUEST:
+            /* 不允许运行时编辑 */
+            if (false == State_IsRunning())
+            {
+                /* 不处于编辑状态 */
+                if (false == State_IsEditing())
                 {
-                    /* 不处于编辑状态 */
-                    if (false == State_IsEditing())
-                    {
-                        /* 开启进度条进入动画 */
-                        anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_ENTER);
-                    }
+                    /* 开启进度条进入动画 */
+                    anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_ENTER);
                 }
-                break;
+            }
+            break;
 
-            /* UI取消进入编辑状态事件 */
-            case EVENT_SUBTYPE_UI_EDIT_ENTER_CANCEL:
-                /* 不允许运行时编辑 */
-                if (false == State_IsRunning())
+        /* UI取消进入编辑状态事件 */
+        case EVENT_SUBTYPE_UI_EDIT_ENTER_CANCEL:
+            /* 不允许运行时编辑 */
+            if (false == State_IsRunning())
+            {
+                /* 非编辑状态 */
+                if (false == State_IsEditing())
                 {
-                    /* 非编辑状态 */
-                    if (false == State_IsEditing())
-                    {
-                        /* 开启进度条快速回退动画 */
-                        anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_FAST_REWIND);
-                    }
+                    /* 开启进度条快速回退动画 */
+                    anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_FAST_REWIND);
                 }
-                break;
+            }
+            break;
 
-            /* UI时间步长增加事件 */
-            case EVENT_SUBTYPE_UI_TIME_STEP_INCREASE:
-                /* 编辑状态 */
-                if (true == State_IsEditing())
-                {
-                    /* 当前聚焦对象为Spinbox */
-                    if (true == lv_obj_check_type(pFocusedObj, &lv_spinbox_class))
-                    {
-                        /* 进位 */
-                        lv_spinbox_step_prev(pFocusedObj);
-
-                        /* 根据进位调整长按间隔时间 */
-                        /* 十位快，百位慢 */
-                        if (10 == lv_spinbox_get_step(pFocusedObj))
-                        {
-                            lv_indev_set_long_press_repeat_time(indev_keypad, 300);
-                        }
-                        else
-                        {
-                            lv_indev_set_long_press_repeat_time(indev_keypad, 450);
-                        }
-                    }
-                }
-                break;
-
-            /* UI时间步长复位事件 */
-            case EVENT_SUBTYPE_UI_TIME_STEP_RESET:
+        /* UI时间步长增加事件 */
+        case EVENT_SUBTYPE_UI_TIME_STEP_INCREASE:
+            /* 编辑状态 */
+            if (true == State_IsEditing())
+            {
                 /* 当前聚焦对象为Spinbox */
                 if (true == lv_obj_check_type(pFocusedObj, &lv_spinbox_class))
                 {
-                    /* 复原光标位置 */
-                    lv_spinbox_set_cursor_pos(pFocusedObj, 0);
-                    /* 复原长按间隔 */
-                    lv_indev_set_long_press_repeat_time(indev_keypad, 100);
-                }
-                break;
+                    /* 进位 */
+                    lv_spinbox_step_prev(pFocusedObj);
 
-            /* UI更新运行状态事件 */
-            case EVENT_SUBTYPE_UI_UPDATE_RUNNING:
-                /* 非编辑状态才允许操作 */
-                if (false == State_IsEditing())
-                {
-                    /* 防止出现先接收到运行事件，再触发ANIM_TYPE_BAR_ENTER完成回调中的进入编辑状态 */
-                    if (ANIM_TYPE_NULL != anim_bar_edit_progress_obj.type)
+                    /* 根据进位调整长按间隔时间 */
+                    /* 十位快，百位慢 */
+                    if (10 == lv_spinbox_get_step(pFocusedObj))
                     {
-                        /* 停止当前动画 */
-                        anim_stop(&anim_bar_edit_progress_obj);
-                    }
-
-                    /* 同步运行状态 */
-                    State_SetRunning(!State_IsRunning());
-
-                    /* 更改样式 */
-                    if (true == State_IsRunning())
-                    {
-                        /* 设置文本 */
-                        lv_label_set_text(guider_ui.screen_main.label_state, "RUN");
-                        /* 设置背景颜色 */
-                        lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, lv_color_hex(0x00FF00), LV_PART_MAIN);
+                        lv_indev_set_long_press_repeat_time(indev_keypad, 300);
                     }
                     else
                     {
-                        /* 设置文本 */
-                        lv_label_set_text(guider_ui.screen_main.label_state, "STOP");
-                        /* 设置背景颜色 */
-                        lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, lv_color_hex(0xFF0000), LV_PART_MAIN);
+                        lv_indev_set_long_press_repeat_time(indev_keypad, 450);
                     }
                 }
-                break;
-        }
+            }
+            break;
+
+        /* UI时间步长复位事件 */
+        case EVENT_SUBTYPE_UI_TIME_STEP_RESET:
+            /* 当前聚焦对象为Spinbox */
+            if (true == lv_obj_check_type(pFocusedObj, &lv_spinbox_class))
+            {
+                /* 复原光标位置 */
+                lv_spinbox_set_cursor_pos(pFocusedObj, 0);
+                /* 复原长按间隔 */
+                lv_indev_set_long_press_repeat_time(indev_keypad, 100);
+            }
+            break;
+
+        /* UI更新运行状态事件 */
+        case EVENT_SUBTYPE_UI_UPDATE_RUNNING:
+            /* 非编辑状态才允许操作 */
+            if (false == State_IsEditing())
+            {
+                /* 防止出现先接收到运行事件，再触发ANIM_TYPE_BAR_ENTER完成回调中的进入编辑状态 */
+                if (ANIM_TYPE_NULL != anim_bar_edit_progress_obj.type)
+                {
+                    /* 停止当前动画 */
+                    anim_stop(&anim_bar_edit_progress_obj);
+                }
+
+                /* 同步运行状态 */
+                State_SetRunning(!State_IsRunning());
+
+                /* 更改样式 */
+                if (true == State_IsRunning())
+                {
+                    /* 设置文本 */
+                    lv_label_set_text(guider_ui.screen_main.label_state, "RUN");
+                    /* 设置背景颜色 */
+                    lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, lv_color_hex(0x00FF00), LV_PART_MAIN);
+                }
+                else
+                {
+                    /* 设置文本 */
+                    lv_label_set_text(guider_ui.screen_main.label_state, "STOP");
+                    /* 设置背景颜色 */
+                    lv_obj_set_style_bg_color(guider_ui.screen_main.label_state, lv_color_hex(0xFF0000), LV_PART_MAIN);
+                }
+            }
+            break;
     }
 }
 
 /**
-  * @brief Spinbox定时器回调
+  * @brief 聚焦闪烁定时器回调
   * @param[in]   t      定时器指针
   * @param[out]  void
   * @return void
 */
-static void spinbox_timer_cb(lv_timer_t * t)
+static void focused_blink_timer_cb(lv_timer_t * t)
 {
-    lv_obj_t *obj = NULL;
-    lv_opa_t  opa = LV_OPA_COVER;
+    lv_obj_t *obj   = NULL;
+    lv_opa_t  opa   = LV_OPA_COVER;
+    lv_part_t part  = LV_PART_MAIN;
 
     if (NULL == t)
     {
@@ -416,14 +431,27 @@ static void spinbox_timer_cb(lv_timer_t * t)
 
     /* 获取自定义数据 */
     obj = (lv_obj_t *)lv_timer_get_user_data(t);
-
     if (NULL == obj)
     {
         return;
     }
 
+    /* 区分控件类型 */
+    if (true == lv_obj_check_type(obj, &lv_roller_class))
+    {
+        part = LV_PART_SELECTED;
+    }
+    else if (true == lv_obj_check_type(obj, &lv_spinbox_class))
+    {
+        part  = LV_PART_MAIN;
+    }
+    else
+    {
+        ;
+    }
+
     /* 获取当前不透明度 */
-    opa = lv_obj_get_style_text_opa(obj, LV_PART_MAIN);
+    opa = lv_obj_get_style_text_opa(obj, part);
 
     /* 判断透明度 */
     if (LV_OPA_TRANSP == opa)
@@ -436,7 +464,7 @@ static void spinbox_timer_cb(lv_timer_t * t)
     }
 
     /* 调整文字透明度 */
-    lv_obj_set_style_text_opa(obj, opa, LV_PART_MAIN);
+    lv_obj_set_style_text_opa(obj, opa, part);
 }
 
 /**
@@ -485,7 +513,7 @@ static void spinbox_event_cb(lv_event_t * e)
                         /* 数字长显 */
                         lv_obj_set_style_text_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
                         /* 一直复位着定时器（闪烁） */
-                        lv_timer_reset(timer_spinbox_blink);
+                        lv_timer_reset(timer_focused_blink);
 
                         /* 重置超时自动退出动画 */
                         anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_AUTO_EXIT);
@@ -514,10 +542,10 @@ static void spinbox_event_cb(lv_event_t * e)
             if (true == State_IsEditing())
             {
                 /* 更新定时器（闪烁）的用户数据 */
-                lv_timer_set_user_data(timer_spinbox_blink, obj);
+                lv_timer_set_user_data(timer_focused_blink, obj);
                 /* 恢复定时器（闪烁） */
-                lv_timer_reset (timer_spinbox_blink);
-                lv_timer_resume(timer_spinbox_blink);
+                lv_timer_reset (timer_focused_blink);
+                lv_timer_resume(timer_focused_blink);
                 /* 强制隐藏文字 */
                 lv_obj_set_style_text_opa(obj, LV_OPA_TRANSP, LV_PART_MAIN);
             }
@@ -526,46 +554,11 @@ static void spinbox_event_cb(lv_event_t * e)
         /* 失去焦点事件 */
         case LV_EVENT_DEFOCUSED:
             /* 暂停定时器（闪烁） */
-            lv_timer_pause(timer_spinbox_blink);
+            lv_timer_pause(timer_focused_blink);
             /* 强制显示文字 */
             lv_obj_set_style_text_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
             break;
     }
-}
-
-/**
-  * @brief Roller定时器回调
-  * @param[in]   t      定时器指针
-  * @param[out]  void
-  * @return void
-*/
-static void roller_timer_cb(lv_timer_t * t)
-{
-    lv_obj_t *obj = NULL;
-    lv_opa_t  opa = LV_OPA_COVER;
-
-    /* 获取自定义数据 */
-    obj = (lv_obj_t *)lv_timer_get_user_data(t);
-    if (NULL == obj)
-    {
-        return;
-    }
-
-    /* 获取当前不透明度 */
-    opa = lv_obj_get_style_text_opa(obj, LV_PART_SELECTED);
-
-    /* 判断透明度 */
-    if (LV_OPA_TRANSP == opa)
-    {
-        opa = LV_OPA_COVER;
-    }
-    else
-    {
-        opa = LV_OPA_TRANSP;
-    }
-
-    /* 调整文字透明度 */
-    lv_obj_set_style_text_opa(obj, opa, LV_PART_SELECTED);
 }
 
 /**
@@ -614,7 +607,7 @@ static void roller_event_cb(lv_event_t * e)
                         /* 数字长显 */
                         lv_obj_set_style_text_opa(obj, LV_OPA_COVER, LV_PART_SELECTED);
                         /* 一直复位着定时器（闪烁） */
-                        lv_timer_reset(timer_roller_blink);
+                        lv_timer_reset(timer_focused_blink);
 
                         /* 重置超时自动退出动画 */
                         anim_start(&anim_bar_edit_progress_obj, ANIM_TYPE_BAR_AUTO_EXIT);
@@ -647,10 +640,10 @@ static void roller_event_cb(lv_event_t * e)
             if (true == State_IsEditing())
             {
                 /* 更新定时器（闪烁）的用户数据 */
-                lv_timer_set_user_data(timer_roller_blink, obj);
+                lv_timer_set_user_data(timer_focused_blink, obj);
                 /* 恢复定时器（闪烁） */
-                lv_timer_reset (timer_roller_blink);
-                lv_timer_resume(timer_roller_blink);
+                lv_timer_reset (timer_focused_blink);
+                lv_timer_resume(timer_focused_blink);
                 /* 强制隐藏文字 */
                 lv_obj_set_style_text_opa(obj, LV_OPA_TRANSP, LV_PART_SELECTED);
             }
@@ -659,7 +652,7 @@ static void roller_event_cb(lv_event_t * e)
         /* 失去焦点事件 */
         case LV_EVENT_DEFOCUSED:
             /* 暂停定时器（闪烁） */
-            lv_timer_pause(timer_roller_blink);
+            lv_timer_pause(timer_focused_blink);
             /* 强制显示文字 */
             lv_obj_set_style_text_opa(obj, LV_OPA_COVER, LV_PART_SELECTED);
             break;
@@ -676,21 +669,18 @@ void custom_init(gg_ui_t *ui)
 
     /* 创建变量 */
     group_main          = lv_group_create();
-    timer_spinbox_blink = lv_timer_create(spinbox_timer_cb, MCU_PARAM_UI_SPINBOX_BLINK_PERIOD_MS, NULL);
-    timer_roller_blink  = lv_timer_create(roller_timer_cb,  MCU_PARAM_UI_ROLLER_BLINK_PERIOD_MS,  NULL);
+    timer_focused_blink = lv_timer_create(focused_blink_timer_cb, MCU_PARAM_UI_FOCUSED_BLINK_PERIOD_MS, NULL);
 
     if ((NULL == ui                 )
      || (NULL == group_main         )
-     || (NULL == timer_spinbox_blink)
-     || (NULL == timer_roller_blink ))
+     || (NULL == timer_focused_blink))
     {
-        PRT(PRT_ERR, "[ERROR][UI Init Fail!][%s %d]", __FUNCTION__, __LINE__);
+        PRT(PRT_ERR, "[ERROR][UI Init Fail!][%s %d] \r\n", __FUNCTION__, __LINE__);
         while(1);
     }
 
     /* 暂停定时器 */
-    lv_timer_pause(timer_spinbox_blink);
-    lv_timer_pause(timer_roller_blink);
+    lv_timer_pause(timer_focused_blink);
 
     /* 将组绑定到输入设备 */
     lv_indev_set_group(indev_keypad, group_main);

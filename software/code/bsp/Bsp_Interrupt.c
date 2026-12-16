@@ -25,7 +25,7 @@
                        全局变量
 *****************************************************/
 /* SysTick */
-extern UINT32 sysTick_ms;
+extern volatile UINT32 sysTick_ms;
 /* 获取DMA通道 */
 extern UINT32 ST7789_GetDmaChan(void);
 
@@ -103,14 +103,13 @@ void Irq_GpioHandler(uint gpio, uint32_t events)
  */
 void Irq_PwmHandler(void)
 {
-    UINT32 mask = pwm_get_irq_status_mask();    /* 掩码 */
-    UINT32 sliceNum  = 0;                       /* PWM片 */
-    static INT32 count = 0;                     /* 比较值 */
-    static BOOL  bGoingUp  = TRUE;              /* 向上计数标志位 */
+    UINT32 sliceNum         = 0;                /* PWM片 */
+    static INT32 count      = 0;                /* 比较值 */
+    static BOOL  bGoingUp   = TRUE;             /* 向上计数标志位 */
 
     /* LED */
     sliceNum = pwm_gpio_to_slice_num(LED_PIN);
-    if (TRUE == (mask >> sliceNum))
+    if (TRUE == pwm_check_irq(LED_PIN))
     {
         /* 清除中断标志 */
         pwm_clear_irq(sliceNum);

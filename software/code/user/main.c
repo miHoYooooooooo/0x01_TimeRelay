@@ -88,16 +88,26 @@ int main(void)
     /* LED初始化 */
     Led_Init();
     /* Key初始化 */
-    Key_Init();
+    err = Key_Init();
+    if (ERROR_OK != err)
+    {
+        PRT(PRT_ERR, "[ERROR][System Init Fail!][%s %d] \r\n", __FUNCTION__, __LINE__);
+        return -1;
+    }
 
     /* 参数初始化 */
-    Param_Init();
+    err = Param_Init();
+    if (ERROR_OK != err)
+    {
+        PRT(PRT_ERR, "[ERROR][System Init Fail!][%s %d] \r\n", __FUNCTION__, __LINE__);
+        return -1;
+    }
 
     /* 事件初始化 */
     err = Event_Init();
     if (ERROR_OK != err)
     {
-        PRT(PRT_ERR, "[ERROR][Event Queue Init Fail!][%s %d]", __FUNCTION__, __LINE__);
+        PRT(PRT_ERR, "[ERROR][System Init Fail!][%s %d] \r\n", __FUNCTION__, __LINE__);
         return -1;
     }
 
@@ -115,6 +125,8 @@ int main(void)
 
     /* 启动多核 */
     multicore_launch_core1(core1_entry);
+
+    PRT(PRT_INFO, "[INFO][System Init Success!] \r\n");
 
     while (TRUE)
     {

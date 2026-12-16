@@ -42,9 +42,9 @@ static bool Key_Scan(repeating_timer_t *rt);
  * @brief 硬件初始化
  * @param[in]   void
  * @param[out]  void
- * @return void
+ * @return 执行结果
  */
-static void hardware_init(void)
+static BOOL hardware_init(void)
 {
     /* 初始化引脚 */
     gpio_init(BSP_KEY_UP_PIN);
@@ -53,7 +53,7 @@ static void hardware_init(void)
     gpio_init(BSP_KEY_RUN_PIN);
 
     /* 添加扫描定时器 */
-    add_repeating_timer_ms(-BSP_KEY_SCAN_PERIOD_MS, Key_Scan, NULL, &keyScanTimer);
+    return add_repeating_timer_ms(-BSP_KEY_SCAN_PERIOD_MS, Key_Scan, NULL, &keyScanTimer);
 }
 
 /**
@@ -184,7 +184,7 @@ static bool Key_Scan(repeating_timer_t *rt)
                 else
                 {
                     /* 判断重复长按 */
-                    if (BSP_KEY_LONG_PRESS_TIME_MS <= DIFF(keyObj[idx].repeatTick, GetSysTick()))
+                    if (BSP_KEY_LONG_PRESS_REPEAT_TIME_MS <= DIFF(keyObj[idx].repeatTick, GetSysTick()))
                     {
                         /* 刷新时间戳 */
                         keyObj[idx].repeatTick = GetSysTick();
@@ -254,29 +254,49 @@ void Key_Loop(void)
         if (TRUE == statePending.bit.pressed)
         {
             eventObj.subType = EVENT_SUBTYPE_KEY_PRESS;
-            Event_Post(EVENT_TARGET_APP, &eventObj);
+            if (FALSE == Event_Post(EVENT_TARGET_APP, &eventObj))
+            {
+                goto ERROR_EVENT_POST;
+            }
         }
         if (TRUE == statePending.bit.clicked)
         {
             eventObj.subType = EVENT_SUBTYPE_KEY_CLICK;
-            Event_Post(EVENT_TARGET_APP, &eventObj);
+            if (FALSE == Event_Post(EVENT_TARGET_APP, &eventObj))
+            {
+                goto ERROR_EVENT_POST;
+            }
         }
         if (TRUE == statePending.bit.longPressed)
         {
             eventObj.subType = EVENT_SUBTYPE_KEY_LONG_PRESS;
-            Event_Post(EVENT_TARGET_APP, &eventObj);
+            if (FALSE == Event_Post(EVENT_TARGET_APP, &eventObj))
+            {
+                goto ERROR_EVENT_POST;
+            }
         }
         if (TRUE == statePending.bit.longPressedRepeat)
         {
             eventObj.subType = EVENT_SUBTYPE_KEY_LONG_PRESS_REPEAT;
-            Event_Post(EVENT_TARGET_APP, &eventObj);
+            if (FALSE == Event_Post(EVENT_TARGET_APP, &eventObj))
+            {
+                goto ERROR_EVENT_POST;
+            }
         }
         if (TRUE == statePending.bit.released)
         {
             eventObj.subType = EVENT_SUBTYPE_KEY_RELEASE;
-            Event_Post(EVENT_TARGET_APP, &eventObj);
+            if (FALSE == Event_Post(EVENT_TARGET_APP, &eventObj))
+            {
+                goto ERROR_EVENT_POST;
+            }
         }
     }
+
+    return;
+
+ERROR_EVENT_POST:
+    PRT(PRT_WARN, "[WARN][Key Event Post Fail! Retry!] \r\n");
 }
 
 /**
@@ -320,10 +340,17 @@ BOOL Key_IsPressed(KEY_ID id)
  * @brief Key初始化
  * @param[in]   void
  * @param[out]  void
- * @return void
+ * @return 执行结果
  */
-void Key_Init(void)
+ERROR Key_Init(void)
 {
     /* 硬件初始化 */
-    hardware_init();
+    if (FALSE == hardware_init())
+    {
+        PRT(PRT_ERR, "[ERROR][Key Init Fail!][%s %d] \r\n", __FUNCTION__, __LINE__);
+        return ERROR_INIT_FAIL;
+    }
+
+    PRT(PRT_INFO, "[INFO][Key Init!] \r\n");
+    return ERROR_OK;
 }

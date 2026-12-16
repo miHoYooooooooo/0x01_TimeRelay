@@ -13,6 +13,7 @@
 #include "Bsp_Key.h"
 #include "Mcu_Event.h"
 #include "Mcu_State.h"
+#include "Mcu_Public.h"
 
 /****************************************************
                         宏定义
@@ -43,7 +44,7 @@ void App_EventLoop(void)
 {
     EVENT_OBJECT eventObj = {EVENT_TYPE_NULL};
 
-    if (true == Event_Get(EVENT_TARGET_APP, &eventObj))
+    if (TRUE == Event_Get(EVENT_TARGET_APP, &eventObj))
     {
         /* 这里加入编辑状态、运行状态判断是想减少无效事件的发送频率 */
 
@@ -65,13 +66,19 @@ void App_EventLoop(void)
                      || (EVENT_SUBTYPE_KEY_LONG_PRESS_REPEAT == eventObj.subType))
                     {
                         eventObj.subType = EVENT_SUBTYPE_UI_TIME_STEP_INCREASE;
-                        Event_Post(EVENT_TARGET_UI, &eventObj);
+                        if (FALSE == Event_Post(EVENT_TARGET_UI, &eventObj))
+                        {
+                            goto ERROR_EVENT_POST;
+                        }
                     }
                     /* 松开 */
                     else if (EVENT_SUBTYPE_KEY_RELEASE == eventObj.subType)
                     {
                         eventObj.subType = EVENT_SUBTYPE_UI_TIME_STEP_RESET;
-                        Event_Post(EVENT_TARGET_UI, &eventObj);
+                        if (FALSE == Event_Post(EVENT_TARGET_UI, &eventObj))
+                        {
+                            goto ERROR_EVENT_POST;
+                        }
                     }
                     else
                     {
@@ -90,13 +97,19 @@ void App_EventLoop(void)
                     if (EVENT_SUBTYPE_KEY_PRESS == eventObj.subType)
                     {
                         eventObj.subType = EVENT_SUBTYPE_UI_EDIT_ENTER_REQUEST;
-                        Event_Post(EVENT_TARGET_UI, &eventObj);
+                        if (FALSE == Event_Post(EVENT_TARGET_UI, &eventObj))
+                        {
+                            goto ERROR_EVENT_POST;
+                        }
                     }
                     /* 松开 */
                     else if (EVENT_SUBTYPE_KEY_RELEASE == eventObj.subType)
                     {
                         eventObj.subType = EVENT_SUBTYPE_UI_EDIT_ENTER_CANCEL;
-                        Event_Post(EVENT_TARGET_UI, &eventObj);
+                        if (FALSE == Event_Post(EVENT_TARGET_UI, &eventObj))
+                        {
+                            goto ERROR_EVENT_POST;
+                        }
                     }
                     else
                     {
@@ -120,7 +133,10 @@ void App_EventLoop(void)
                         /* UI更新运行状态事件 */
                         eventObj.type    = EVENT_TYPE_UI;
                         eventObj.subType = EVENT_SUBTYPE_UI_UPDATE_RUNNING;
-                        Event_Post(EVENT_TARGET_UI, &eventObj);
+                        if (FALSE == Event_Post(EVENT_TARGET_UI, &eventObj))
+                        {
+                            goto ERROR_EVENT_POST;
+                        }
                     }
                     else
                     {
@@ -130,6 +146,11 @@ void App_EventLoop(void)
                 break;
         }
     }
+
+    return;
+
+ERROR_EVENT_POST:
+    PRT(PRT_WARN, "[WARN][App Event Post Fail! Retry!] \r\n");
 }
 
 /**

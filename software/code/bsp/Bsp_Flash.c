@@ -112,7 +112,8 @@ ERROR Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len)
     }
 
     /* –£—Èµÿ÷∑ */
-    if (0 != (addr % FLASH_PAGE_SIZE))
+    if ((0 != (addr % FLASH_PAGE_SIZE))
+    ||  (0 != (len  % FLASH_PAGE_SIZE)))
     {
         return ERROR_INVALID_ARG;
     }
@@ -139,9 +140,8 @@ ERROR Flash_Write(UINT32 addr, UINT8 *pData, UINT32 len)
 */
 ERROR Flash_Read(UINT32 addr, UINT8 *pData, UINT32 len)
 {
-    if ((XIP_NOALLOC_BASE <= addr )
-     || (            NULL == pData)
-     || (               0 == len  ))
+    if ((NULL == pData)
+     || (   0 == len  ))
     {
         return ERROR_INVALID_ARG;
     }

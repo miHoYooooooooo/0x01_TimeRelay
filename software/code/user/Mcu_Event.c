@@ -10,6 +10,7 @@
                         Í·ÎÄ¼þ
 *****************************************************/
 #include "Mcu_Event.h"
+#include "Mcu_Public.h"
 #include "pico/util/queue.h"
 
 /****************************************************
@@ -42,6 +43,8 @@ static queue_t eventUIQueue  = {0};
 */
 BOOL Event_Post(EVENT_TARGET target, EVENT_OBJECT *pEventObj)
 {
+    BOOL bRet = FALSE;
+
     if (NULL == pEventObj)
     {
         return FALSE;
@@ -53,11 +56,22 @@ BOOL Event_Post(EVENT_TARGET target, EVENT_OBJECT *pEventObj)
             return FALSE;
 
         case EVENT_TARGET_APP:
-            return queue_try_add(&eventAppQueue, pEventObj);
+            bRet = queue_try_add(&eventAppQueue, pEventObj);
+            break;
 
         case EVENT_TARGET_UI:
-            return queue_try_add(&eventUIQueue,  pEventObj);
+            bRet = queue_try_add(&eventUIQueue,  pEventObj);
+            break;
     }
+
+    if (FALSE == bRet)
+    {
+        PRT(PRT_WARN, "[WARN][Event Post Fail! Queue Full!] \r\n");
+        return FALSE;
+    }
+
+    PRT(PRT_INFO, "[INFO][Event Post! <Type=%d SubType=%d>] \r\n", pEventObj->type, pEventObj->subType);
+    return TRUE;
 }
 
 /**
@@ -97,13 +111,16 @@ ERROR Event_Init(void)
 {
     if (FALSE == queue_init(&eventAppQueue, sizeof(EVENT_OBJECT), EVENT_APP_QUEUE_CAPACITY_MAX))
     {
+        PRT(PRT_ERR, "[ERROR][Queue <App Event> Init Fail!][%s %d] \r\n", __FUNCTION__, __LINE__);
         return ERROR_INIT_FAIL;
     }
 
     if (FALSE == queue_init(&eventUIQueue,  sizeof(EVENT_OBJECT), EVENT_UI_QUEUE_CAPACITY_MAX))
     {
+        PRT(PRT_ERR, "[ERROR][Queue <UI Event> Init Fail!][%s %d] \r\n", __FUNCTION__, __LINE__);
         return ERROR_INIT_FAIL;
     }
 
+    PRT(PRT_INFO, "[INFO][Queue Init!] \r\n");
     return ERROR_OK;
 }

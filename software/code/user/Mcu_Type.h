@@ -76,6 +76,7 @@
         ERROR_INIT_FAIL         = -3,       /* 初始化失败 */
         ERROR_TIMEOUT           = -4,       /* 超时 */
         ERROR_BUSY              = -5,       /* 当前忙 */
+        ERROR_FLASH             = -6,       /* Flash擦写异常 */
     } ERROR;
 #endif
 
